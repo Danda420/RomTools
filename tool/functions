@@ -9,6 +9,7 @@ DIRIN=$DIRTOOLS/input
 DIROUT=$DIRTOOLS/output
 WORKDIR=$DIRTOOLS/ROM_WORKDIR
 TMPDIR=$DIRSCRIPTS/tmp
+export UITYPE=none
 export sudo_cmd=${sudo_cmd:-null}
 export PRJDIR=${PRJDIR:-none}
 export superdir=${superdir:-none}
@@ -71,18 +72,22 @@ restart_tool() {
 
 banner() {
 	clear
-	echo -e "${LC}+-------------------------+"
-	echo -e "${LC}|   ROM TOOLS FOR LINUX   |"
-	echo -e "${LC}|        by  Danda        |"
-	echo -e "${LC}+-------------------------+${NC}"
+	if [[ $UITYPE == "cli" ]]; then
+		echo -e "${LC}+-------------------------+"
+		echo -e "${LC}|   ROM TOOLS FOR LINUX   |"
+		echo -e "${LC}|        by  Danda        |"
+		echo -e "${LC}+-------------------------+${NC}"
+	fi
 }
 
 booteditor_banner() {
 	clear
-	echo -e "${LC}+-------------------------+"
-	echo -e "${LC}|Android Boot Image Editor|"
-	echo -e "${LC}|         by cfig         |"
-	echo -e "${LC}+-------------------------+${NC}"
+	if [[ $UITYPE == "cli" ]]; then
+		echo -e "${LC}+-------------------------+"
+		echo -e "${LC}|Android Boot Image Editor|"
+		echo -e "${LC}|         by cfig         |"
+		echo -e "${LC}+-------------------------+${NC}"
+	fi
 }
 
 getvalue() { grep "^$1=" "$2" 2>/dev/null | tail -n1 | cut -d= -f2-; }
@@ -110,9 +115,8 @@ restore_perm() {
 }
 
 setup() {
-	clear
-	set_usable_threads
-	set_bin_files_autogencontext
+	initial_setup_if_needed
+	set_var_from_conf
 	if [[ ! -d $WORKDIR ]] ||
 	[[ ! -d $DIRIN ]] ||
 	[[ ! -d $DIROUT ]] ||
@@ -121,18 +125,6 @@ setup() {
 		         $DIROUT \
 		         $WORKDIR \
 				 $TMPDIR
-	fi
-
-	local romtools_bin=/bin/romtools
-	local startscript=$DIRTOOLS/start
-	if [[ -L $romtools_bin ]]; then
-    	if [[ ! -e $romtools_bin || ! -f $romtools_bin ]]; then
-			rootc rm -rf $romtools_bin
-			rootc ln -s "$startscript" $romtools_bin
-		fi
-	else
-		rootc rm -rf $romtools_bin
-		rootc ln -s "$startscript" $romtools_bin
 	fi
 
 	if [[ $PRJDIR == "none" ]]; then
@@ -144,10 +136,10 @@ clean() {
 	clear
 	echo "cleaning..."
 
-	rm -rf $DIRIN \
-	       $DIROUT \
+	rm -rf $DIRIN/* \
+	       $DIROUT/* \
 	       $PRJDIR/* \
-		   $TMPDIR \
+		   $TMPDIR/* \
 		   $ABIEBIN/uiderrors \
 		   $ABIEBIN/*.img*
 		   
@@ -173,6 +165,7 @@ file_selector() {
 	local selected_dir=$1
 	local file_extension=$2
 	local message=$3
+	local border="-------------------"
 	check_spaces "$selected_dir" || start_tools
 	if [[ $file_extension != "" ]]; then
 		local showfilescmd="ls -1 $selected_dir/*$file_extension"
@@ -180,6 +173,7 @@ file_selector() {
 		local showfilescmd="ls -1 $selected_dir/"
 	fi
 	if $showfilescmd > /dev/null 2>&1 ; then
+	   echo $border
 	   $showfilescmd | sed 's:.*/::' | awk '{print NR ".", $0}'
 	   local nofilesfound=0
 	else
@@ -191,6 +185,7 @@ file_selector() {
 	      echo ""
 	   fi
 	   local nofilesfound=1
+	   echo $border
 	fi
 	if [[ $message != "" ]] && [[ $nofilesfound == 0 ]]; then
 	   echo "0. $message"
@@ -233,13 +228,16 @@ file_selector() {
 extracted_partition_selector() {
 	local selected_dir=$1
 	local message=$2
+	local border="-------------------"
 	if ls -1 $selected_dir > /dev/null 2>&1 ; then
+	   echo $border
 	   find $selected_dir -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | grep -v "config" | awk '{print NR ".", $0}'
 	   local nofoldersfound=0
 	else
 	   echo -e "${R}No extracted partition(s) found! ${NC}"
 	   echo ""
 	   local nofoldersfound=1
+	   echo $border
 	fi
 	if [[ $message != "" ]] && [[ $nofoldersfound == 0 ]]; then
 	   echo "0. $message"
@@ -690,7 +688,8 @@ compress_zstd() {
 	
 	if [ -f $DIRIN/$filename ]; then
 		echo " "
-		echo "Input zstd suffix (leave it empty if you want .zst) :"
+		echo "Input zstd suffix"
+		echo "Leave it empty if you want the default .zst"
 		read
 		local ZSTDSUFFIX=.$REPLY
 		if [[ $ZSTDSUFFIX == "." ]]; then
@@ -701,8 +700,12 @@ compress_zstd() {
 		
 		echo " "
 		echo "Input zstd compression lvl (1-19) :"
+		echo "Leave it empty if you want the default (7)"
 		read
 		local ZSTDLVL=$REPLY
+		if [[ $ZSTDLVL == "" ]]; then
+			local ZSTDLVL=9
+		fi
 		
 		echo " "
 		echo "Compressing $filename to ${filename}$ZSTDSUFFIX (zstd)"
@@ -1379,13 +1382,15 @@ sparsechunk_comp() {
 	echo " "
 	file_selector $DIRIN ".img"
 	echo ""
-	echo "Input output file name/pattern (default is "${FILE}.img_sparsechunk" if you leave this empty):"
+	echo "Input output file name/pattern for sparsechunk"
+	echo "Leave it empty if you want the default ${imgname}.img_sparsechunk"
 	read
 	local outpattern=$REPLY
 	if [[ $outpattern == "" ]] || [[ $outpattern == " " ]]; then
 		local outpattern=${FILE}.img_sparsechunk
 	fi
-	echo "Input chunk size in MiB (default is 512 if you leave this empty):"
+	echo "Input chunk size in MiB"
+	echo "Leave it empty if you want the default (512)"
 	read
 	local chunksize=$REPLY
 	if [[ $chunksize == "" ]]; then
@@ -1941,7 +1946,8 @@ custom_scripts() {
 	clear
 	banner
 	echo ""
-	echo "Choose which script to run :"
+	echo "Choose which script to run"
+	echo "-------------------"
 	ls -1 $DIRSCRIPTS/custom_scripts | awk '{print NR ".", $0}'
 	echo "x. Back to main menu"
 	read
@@ -2538,13 +2544,15 @@ super_r() {
 		[3]* )
 			local COMPRESSION=sparsechunk
 			echo ""
-			echo "Input output file name/pattern for sparsechunk (default is "${imgname}.img_sparsechunk" if you leave this empty) :"
+			echo "Input output file name/pattern for sparsechunk"
+			echo "Leave it empty if you want the default ${imgname}.img_sparsechunk"
 			read
 			local CHUNKOUTPATTERN=$REPLY
 			if [[ $CHUNKOUTPATTERN == "" ]] || [[ $outpattern == " " ]]; then
 				local CHUNKOUTPATTERN=${imgname}.img_sparsechunk
 			fi
-			echo "Input chunk size in MiB (default is 512 if you leave this empty):"
+			echo "Input chunk size in MiB"
+			echo "Leave it empty if you want the default (512)"
 			read
 			local CHUNKSIZE=$REPLY
 			if [[ $CHUNKSIZE == "" ]]; then
@@ -2562,7 +2570,8 @@ super_r() {
 		[6]* )
 			local COMPRESSION=zstd
 			echo " "
-			echo "Input zstd suffix (leave it empty if you want .zst) :"
+			echo "Input zstd suffix"
+			echo "Leave it empty if you want the default .zst"
 			read
 			local ZSTDSUFFIX=.$REPLY
 			if [[ $ZSTDSUFFIX == "." ]]; then
@@ -2571,9 +2580,13 @@ super_r() {
 				local ZSTDSUFFIX=""
 			fi
 			echo " "
-			echo "Input zstd compression lvl (1-19) :"
+			echo "Input zstd compression lvl (1-19)"
+		    echo "Leave it empty if you want the default (7)"
 			read
 			local ZSTDLVL=$REPLY
+			if [[ $ZSTDLVL == "" ]]; then
+				local ZSTDLVL=7
+			fi
 			break;;
 		* ) echo "Please answer with one of the above selections.";;
 	   esac
@@ -2793,7 +2806,7 @@ super_r() {
 androidbooteditor() {
 	booteditor_banner
 	echo " "
-	echo "1. Repack Image"
+	echo "1. Repack Image(s)"
 	echo "2. Unpack Image"
 	echo "x. Back to main menu"
 	    
@@ -2806,12 +2819,33 @@ androidbooteditor() {
 	esac
 }
 
-threads_allocation_popup() {
+setup_user_int_mode() {
+	echo "What type of interface would you like to use this tool with?"
+	echo " # TUI/Terminal User Interface - Clickable UI, just like a regular window but in terminal"
+	echo " # menu-based CLI/Classic - Select options using numbers (keyboard heavy basically)"
+	echo " "
+	echo "1. menu-based CLI/Classic"
+	echo "2. TUI/Terminal User Interface"
+	while true; do
+		read -p "" choose
+		case $choose in
+			1 ) local uityp=cli; break;;
+			2 ) local uityp=tui; break;;
+			* ) echo "please choose one!";;
+		esac
+	done
+
+	echo "Selected: ${uityp}"
+	echo "" >> $ROMTOOLSCONF
+	echo "# User Interface Type" >> $ROMTOOLSCONF
+	echo "ui_type=${uityp}" >> $ROMTOOLSCONF
+}
+
+setup_threads_allocation() {
 	local all_threads=$(nproc --all)
 	local half_threads=$(($(nproc --all) / 2 ))
 	local allocated_threads=""
 
-	banner
 	echo ""
 	echo "How many threads do you want to allocate for this tool?"
 	echo ""
@@ -2825,34 +2859,63 @@ threads_allocation_popup() {
 	echo "1. All (${all_threads})"
 	echo "2. Half (${half_threads})"
 	echo "3. input manually "
-			
-	read -p "" choose
-	case $choose in
-		1 ) local allocated_threads=$all_threads;;
-		2 ) local allocated_threads=$half_threads;;
-		3 ) 
-			clear
-			echo "input how many threads you wanna allocate:"
-			read
-			local allocated_threads=$REPLY;;
-		* ) threads_allocation_popup;;
-	esac
-		
+	
+	while true; do
+		read -p "" choose
+		case $choose in
+			1 ) local allocated_threads=$all_threads; break;;
+			2 ) local allocated_threads=$half_threads; break;;
+			3 ) 
+				echo ""
+				echo "input how many threads you wanna allocate:"
+				read
+				local allocated_threads=$REPLY; break;;
+			* ) echo "please choose one!";;
+		esac
+	done
+
 	sed -i "s/allocated_threads=none/allocated_threads=${allocated_threads}/g" $ROMTOOLSCONF
 }
 
-set_usable_threads() {
-	if [[ $(getvalue allocated_threads $ROMTOOLSCONF) != "none" ]]; then
-		export usable_threads=$(getvalue allocated_threads $ROMTOOLSCONF)
+setup_link_start() {
+	local romtools_bin=/bin/romtools
+	local startscript=$DIRTOOLS/start
+	if [[ -L $romtools_bin ]]; then
+    	if [[ ! -e $romtools_bin || ! -f $romtools_bin ]]; then
+			rootc rm -rf $romtools_bin
+			rootc ln -s "$startscript" $romtools_bin
+		fi
 	else
-		threads_allocation_popup
-		export usable_threads=$(getvalue allocated_threads $ROMTOOLSCONF)
+		rootc rm -rf $romtools_bin
+		rootc ln -s "$startscript" $romtools_bin
 	fi
 }
 
-set_bin_files_autogencontext() {
+set_var_from_conf() {
+	export UITYPE=$(getvalue ui_type $ROMTOOLSCONF)
+	export usable_threads=$(getvalue allocated_threads $ROMTOOLSCONF)
 	export vendor_odm_bin_fcontexts=$(getvalue vendor_odm_bin_contexts_def $ROMTOOLSCONF)
 	export other_bin_fcontexts=$(getvalue other_bin_contexts_def $ROMTOOLSCONF)
+}
+
+initial_setup_if_needed() {
+	if [[ ! -f $DIRSCRIPTS/.init ]]; then
+		echo -e "${LC}░█▀▄░█▀█░█▄█░▀█▀░█▀█░█▀█░█░░░█▀▀"
+		echo -e "${LC}░█▀▄░█░█░█░█░░█░░█░█░█░█░█░░░▀▀█"
+		echo -e "${LC}░▀░▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀"
+		echo -e "${LC}          INSTALLATION          ${NC}"
+		echo ""
+		if [[ $(getvalue ui_type $ROMTOOLSCONF) == "" ]]; then
+			setup_user_int_mode
+		fi
+		if [[ $(getvalue allocated_threads $ROMTOOLSCONF) == "none" ]]; then
+			setup_threads_allocation
+		fi
+		setup_link_start
+		touch $DIRSCRIPTS/.init
+		echo -e "${G}Initial setup done! you can start the tool again to use it..."
+		exit 0
+	fi
 }
 
 install_proprietary() {
@@ -2948,8 +3011,8 @@ install_proprietary() {
 merge_main() {
 	banner
 	echo " "
-	echo "1. Merge OPLUS my_* partition to system"
-	echo "2. Merge product and system_ext to system"
+	echo "1. Merge OPLUS my_* partition fs config & contexts to system ones"
+	echo "2. Merge product and system_ext fs config & contexts to system ones"
 	echo "x. Back to main menu"
 	    
 	read -p "" choose
@@ -2964,9 +3027,9 @@ merge_main() {
 mount_main() {
 	banner
 	echo " "
-	echo "put your images in $PRJDIR"
+	echo "put your image(s) in $PRJDIR"
 	echo " "
-	echo "1. Mount raw image and resize"
+	echo "1. Mount raw image(s) and resize"
 	echo "2. Mount without resizing (readonly if ext4 with avb/erofs)"
 	echo "x. Back to main menu"
 	    
@@ -3024,12 +3087,12 @@ umount_main() {
 mount_umount_main() {
 	banner
 	if grep -qEi "(Microsoft|WSL)" /proc/version; then
-		echo "WSL doesn't support image mounting!"
-		restart_tool
+		echo "WSL doesn't support image mounting fully to the point it will show in windows file manager!"
+		echo "so, navigate around the mounted partition(s) using cli."
 	fi
 	echo " "
-	echo "1. Mount images"
-	echo "2. Umount Images"
+	echo "1. Mount Image(s)"
+	echo "2. Umount Image(s)"
 	echo "x. Back to main menu"
 	    
 	read -p "" choose
@@ -3108,8 +3171,8 @@ repack_ext4_erofs_f2fs() {
 unpack_repack_main() {
 	banner
 	echo " "
-	echo "1. Repack EXT4/F2FS/EROFS image"
-	echo "2. Unpack EXT4/F2FS/EROFS image"
+	echo "1. Repack EXT4/F2FS/EROFS Image(s)"
+	echo "2. Unpack EXT4/F2FS/EROFS Image(s)"
 	echo "x. Back to main menu"
 	
 	read -p "" choose
@@ -3217,6 +3280,10 @@ prj_open() {
 }
 
 prj_create() {
+	clear
+	echo -e "${LC}░█▀▄░█▀█░█▄█░▀█▀░█▀█░█▀█░█░░░█▀▀"
+	echo -e "${LC}░█▀▄░█░█░█░█░░█░░█░█░█░█░█░░░▀▀█"
+	echo -e "${LC}░▀░▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀${NC}"
 	echo ""
 	while true; do
         read -p "Input project name: " prjname
@@ -3236,10 +3303,14 @@ prj_create() {
 }
 
 prj_delete() {
-	banner
+	clear
+	echo -e "${LC}░█▀▄░█▀█░█▄█░▀█▀░█▀█░█▀█░█░░░█▀▀"
+	echo -e "${LC}░█▀▄░█░█░█░█░░█░░█░█░█░█░█░░░▀▀█"
+	echo -e "${LC}░▀░▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀${NC}"
 	echo ""
 	if ls -l $WORKDIR | grep '^d' > /dev/null 2>&1 ; then
 	   echo "Select project that you want to delete:"
+	   echo "-------------------"
 	   find $WORKDIR -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}'
 	fi
 	echo "a. Delete all projects"
@@ -3247,7 +3318,7 @@ prj_delete() {
 	read
 	local CHOOSE=$REPLY
 	if [[ $CHOOSE == "a" ]]; then
-	   banner
+	   clear
 	   echo ""
 	   echo "Deleting all projects..."
 	   rm -rf $WORKDIR/*
@@ -3274,10 +3345,14 @@ prj_delete() {
 }
 
 prj_selector() {
-	banner
+	clear
+	echo -e "${LC}░█▀▄░█▀█░█▄█░▀█▀░█▀█░█▀█░█░░░█▀▀"
+	echo -e "${LC}░█▀▄░█░█░█░█░░█░░█░█░█░█░█░░░▀▀█"
+	echo -e "${LC}░▀░▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀${NC}"
 	echo ""
 	if ls -l $WORKDIR | grep '^d' > /dev/null 2>&1 ; then
 	   echo "Select project:"
+	   echo "-------------------"
 	   find $WORKDIR -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}'
 	else
 	   echo -e "${R}No existing project(s) found! Create a project first!${NC}"
@@ -3291,7 +3366,6 @@ prj_selector() {
 	read
 	local CHOOSE=$REPLY
 	if [[ $CHOOSE == "c" ]]; then
-	   banner
 	   prj_create
 	elif [[ $CHOOSE == "o" ]]; then
 	   prj_open $(getvalue last_prj $ROMTOOLSCONF)
@@ -3311,19 +3385,18 @@ prj_selector() {
 	fi
 }
 
-start_tools() {
-	setup
+tool_cli() {
 	banner
 	echo -e "${LC}Project: $(getvalue last_prj $ROMTOOLSCONF)${NC}"
 	echo " "
 	echo "0. Android Boot Image Editor"
 	echo "1. Super partition tools"
 	echo "2. Incremental dynamic partition tools"
-	echo "3. Convert or compress images"
-	echo "4. Unpack or repack images"
-	echo "5. Convert image types (ext4/f2fs/erofs)"
+	echo "3. Convert or compress Image"
+	echo "4. Unpack or repack Image(s)"
+	echo "5. Convert Image fstype (ext4/f2fs/erofs)"
 	echo "6. Rebuild EXT4 Images (removes avb)"
-	echo "7. Mount or Umount raw imgs"
+	echo "7. Mount or Umount raw Image(s)"
 	echo "8. Sparsechunk tools"
 	echo "9. payload.bin tools"
 	echo "10. Custom Scripts"
@@ -3353,6 +3426,30 @@ start_tools() {
 		c ) clean; restart_tool;;
 		i ) install_proprietary; restart_tool;;
 		x ) clear; exit 0;;
-		* ) start_tools;;
+		* ) tool_cli;;
 	esac
+}
+
+tool_tui() {
+	$DIRSCRIPTS/bin/romtools-tui
+}
+
+start_tools() {
+	clear
+	local tool_prev_starting=${tool_starting:-0}
+	if [[ $tool_prev_starting == 1 ]]; then
+		return 0
+	fi
+
+	tool_starting=1
+	setup
+	tool_starting=$tool_prev_starting
+
+	if [[ $UITYPE == "cli" ]]; then
+		tool_cli
+	elif [[ $UITYPE == "tui" ]]; then
+		tool_tui
+	else
+		echo -e "UI Type none???"
+	fi
 }

@@ -11,3 +11,4 @@ tool/bin/payloadRepackTool/bin/__pycache__
 tool/bin/payloadRepackTool/venv
 tool/bin/booteditor
 tool/tmp
+tool/.init
