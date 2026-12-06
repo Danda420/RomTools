@@ -9,7 +9,7 @@ DIRIN="$DIRTOOLS/input"
 DIROUT="$DIRTOOLS/output"
 WORKDIR="$DIRTOOLS/ROM_WORKDIR"
 TMPDIR="$DIRSCRIPTS/tmp"
-export UITYPE=none
+export UITYPE=${UITYPE:-none}
 export sudo_cmd=${sudo_cmd:-null}
 export PRJDIR="${PRJDIR:-none}"
 export superdir="${superdir:-none}"
@@ -77,6 +77,12 @@ banner() {
 		echo -e "${LC}░█▀▄░█▀█░█▄█░▀█▀░█▀█░█▀█░█░░░█▀▀"
 		echo -e "${LC}░█▀▄░█░█░█░█░░█░░█░█░█░█░█░░░▀▀█"
 		echo -e "${LC}░▀░▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀${NC}"
+	fi
+}
+
+tui_anchor() {
+	if [[ $UITYPE == "tui" ]]; then
+		echo "-------------------"
 	fi
 }
 
@@ -155,7 +161,6 @@ file_selector() {
 	local selected_dir="$1"
 	local file_extension=$2
 	local message=$3
-	local border="-------------------"
 	check_spaces "$selected_dir" || start_tools
 	if [[ $file_extension != "" ]]; then
 		local showfilescmd="ls -1 $selected_dir/*$file_extension"
@@ -163,7 +168,7 @@ file_selector() {
 		local showfilescmd="ls -1 $selected_dir/"
 	fi
 	if $showfilescmd > /dev/null 2>&1 ; then
-	   echo $border
+	   tui_anchor
 	   $showfilescmd | sed 's:.*/::' | awk '{print NR ".", $0}'
 	   local nofilesfound=0
 	else
@@ -175,7 +180,6 @@ file_selector() {
 	      echo ""
 	   fi
 	   local nofilesfound=1
-	   echo $border
 	fi
 	if [[ $message != "" ]] && [[ $nofilesfound == 0 ]]; then
 	   echo "0. $message"
@@ -218,16 +222,14 @@ file_selector() {
 extracted_partition_selector() {
 	local selected_dir="$1"
 	local message=$2
-	local border="-------------------"
 	if ls -1 "$selected_dir" > /dev/null 2>&1 ; then
-	   echo $border
+	   tui_anchor
 	   find "$selected_dir" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | grep -v "config" | awk '{print NR ".", $0}'
 	   local nofoldersfound=0
 	else
 	   echo -e "${R}No extracted partition(s) found! ${NC}"
 	   echo ""
 	   local nofoldersfound=1
-	   echo $border
 	fi
 	if [[ $message != "" ]] && [[ $nofoldersfound == 0 ]]; then
 	   echo "0. $message"
@@ -1939,7 +1941,7 @@ custom_scripts() {
 	banner
 	echo ""
 	echo "Choose which script to run"
-	echo "-------------------"
+	tui_anchor
 	ls -1 "$DIRSCRIPTS"/custom_scripts | awk '{print NR ".", $0}'
 	echo "x. Back to main menu"
 	read
@@ -3295,7 +3297,7 @@ prj_delete() {
 	echo ""
 	if ls -l "$WORKDIR" | grep '^d' > /dev/null 2>&1 ; then
 	   echo "Select project that you want to delete:"
-	   echo "-------------------"
+	   tui_anchor
 	   find "$WORKDIR" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}'
 	fi
 	echo "a. Delete all projects"
@@ -3334,7 +3336,7 @@ prj_selector() {
 	echo ""
 	if ls -l "$WORKDIR" | grep '^d' > /dev/null 2>&1 ; then
 	   echo "Select project:"
-	   echo "-------------------"
+	   tui_anchor
 	   find "$WORKDIR" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}'
 	else
 	   echo -e "${R}No existing project(s) found! Create a project first!${NC}"
