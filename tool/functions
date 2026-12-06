@@ -2869,7 +2869,7 @@ setup_threads_allocation() {
 		esac
 	done
 
-	sed -i "s/allocated_threads=none/allocated_threads=${allocated_threads}/g" "$ROMTOOLSCONF"
+	sed -i "s/^allocated_threads=.*/allocated_threads=${allocated_threads}/" "$ROMTOOLSCONF"
 }
 
 setup_link_start() {

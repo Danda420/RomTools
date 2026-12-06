@@ -2,8 +2,68 @@
 script_dir="$(dirname "$(realpath "$0")")"
 source "$script_dir/tool/functions"
 
-if [[ $1 == "-u" ]] || [[ $1 == "--uninstall" ]]; then
-    uninstall_tool
+if [[ $# -eq 0 ]]; then
+    start_tools
 fi
 
-start_tools
+setdef_ui() {
+    local ui="$1"
+    if [[ $ui != "cli" ]] && [[ $ui != "tui" ]]; then
+        echo "unknown ui type: $ui"
+        exit 1
+    fi
+    sed -i "s/^ui_type=.*/ui_type=${ui}/" "$ROMTOOLSCONF"
+}
+
+exec_func() {
+    if [[ $PRJDIR == "none" ]]; then
+        echo "no project selected! select one or use auto bruh"
+        exit 1
+    fi
+    echo $@
+    "$@"
+}
+
+setprj() {
+    local prj=$1
+    if [[ $prj == "" ]]; then
+        echo "select an existing project or use auto!"
+    fi
+    if [[ $prj == "auto" ]] || [[ $prj == "a" ]]; then
+        prj_setenv "$WORKDIR"/$(getvalue last_prj "$ROMTOOLSCONF")
+    else
+        prj_setenv "$WORKDIR"/$1
+    fi
+}
+
+help() {
+    echo "
+Usage: $0 {-u|-s|-p|-e|-h}
+    -u                  Uninstall this tool.
+    -s [cli/tui]        Sets the default UI for this tool
+    -p [auto/prjname]   Sets the project for executing functions directly via this command
+    -e [func & args]    Executes a function from tool/functions. 
+                        Setting a project within the same command is a must!
+                        You can read tool/custom_scripts/README.md on how to use the exec-able func.
+                        For example: $0 -p auto -e unpack_erofs vendor
+    -h                  Display this message.
+"
+}
+
+while getopts "huse:p:" args; do
+   case "$args" in
+        h) help; exit 0;;
+        u) uninstall_tool;;
+        s) setdef_ui $2;;
+        p) setprj "$OPTARG";;
+        e) exec_func="$OPTARG";;
+        *) help; exit 1;;
+   esac
+done
+
+shift $((OPTIND - 1))
+
+if [[ -n "$exec_func" ]]; then
+    exec_func "$exec_func" "$@"
+    exit 0
+fi
