@@ -2911,7 +2911,7 @@ initial_setup_if_needed() {
 	fi
 }
 
-install_proprietary() {
+install_dependencies() {
 	install_dtc() {
 		wget -O "$DIRTOOLS"/dtc.tar.gz https://android.googlesource.com/platform/prebuilts/misc/+archive/refs/heads/android11-release/linux-x86/dtc.tar.gz
 		tar -xf "$DIRTOOLS"/dtc.tar.gz
@@ -2924,11 +2924,19 @@ install_proprietary() {
 		rm -rf "$DIRTOOLS"/dtc.tar.gz
 	}
 	install_lptools() {
-		git clone https://github.com/Danda420/RomTools -b lptools-bins "$DIRSCRIPTS"/lptools-bins
+		git clone --depth=1 https://github.com/Danda420/RomTools -b lptools-bins "$DIRSCRIPTS"/lptools-bins
 		rm -rf "$DIRSCRIPTS"/lptools-bins/.git
 		chmod 755 "$DIRSCRIPTS"/lptools-bins/*
 		rootc mv "$DIRSCRIPTS"/lptools-bins/* /usr/bin/
 		rm -rf "$DIRSCRIPTS"/lptools-bins
+	}
+	install_latest_openjdk() {
+		local java_package
+		java_package=$(apt-cache pkgnames 2>/dev/null | grep -E '^openjdk-[0-9]+-jdk$' | sort -V | tail -n1)
+		if [[ $java_package == "" ]]; then
+			java_package="default-jdk"
+		fi
+		rootc apt install -y "${java_package}"
 	}
 	banner
 	if command -v dnf >/dev/null 2>&1; then
@@ -2941,6 +2949,8 @@ install_proprietary() {
 		local PKGMAN=pacman
 	elif command -v zypper >/dev/null 2>&1; then
 		local PKGMAN=zypper
+	elif command -v xbps-install >/dev/null 2>&1; then
+		local PKGMAN=xbps
 	else
 		local PKGMAN="Error! Unknown Package Manager!"
 	fi
@@ -2953,7 +2963,7 @@ install_proprietary() {
 	fi
 
 	echo ""
-	echo "Install proprietary packages? (Y/N)"
+	echo "Install or Update dependencies? (Y/N)"
 	read -p "" yn
 	if [[ "$yn" =~ ^[Yy] ]]; then
 		case $PKGMAN in
@@ -2970,21 +2980,16 @@ install_proprietary() {
 				install_dtc
 				restart_tool;;
 			"yum" )
-				for package in android-tools erofs-utils gawk brotli cpio zstd python3-venv python3-devel @development-tools java-17-openjdk; do
+				for package in android-tools erofs-utils gawk brotli cpio zstd python3-venv python3-devel @development-tools java-latest-openjdk; do
 					rootc yum install -y "${package}"
 				done
 				install_dtc
 				restart_tool;;
 			"apt" )
-				for package in android-sdk-libsparse-utils erofs-utils gawk brotli cpio zstd python3-venv python3-dev build-essential openjdk-17-jre-headless; do
-					if ! rootc apt install -y "${package}" > /dev/null 2>&1; then
-						case ${package} in
-							openjdk-17-jre-headless)
-								rootc apt install -y openjdk-21-jre-headless > /dev/null 2>&1
-							;;
-						esac
-					fi
+				for package in android-sdk-libsparse-utils erofs-utils gawk brotli cpio zstd python3-venv python3-dev build-essential; do
+					rootc apt install -y "${package}"
 				done
+				install_latest_openjdk
 				install_dtc
 				install_lptools
 				restart_tool;;
@@ -2994,6 +2999,12 @@ install_proprietary() {
 				done
 				install_dtc
 				install_lptools
+				restart_tool;;
+			"xbps" )
+				for package in android-tools erofs-utils gawk brotli cpio zstd python3 python3-pip python3-virtualenv python3-wheel python3-setuptools python3-devel base-devel openjdk25; do
+					rootc xbps-install -Sy "${package}"
+				done
+				install_dtc
 				restart_tool;;
 		esac
 	elif [[ "$yn" =~ ^[Nn] ]]; then
@@ -3388,7 +3399,7 @@ tool_cli() {
 	echo "12. Zstd Tools"
 	echo "p. Switch project"
 	echo "c. Clean up folders"
-	echo "i. Install proprietary packages"
+	echo "i. Install or Update dependencies"
 	echo "x. Exit tool"
 	    
 	read -p "" choose
@@ -3408,7 +3419,7 @@ tool_cli() {
 		12 ) zstd_main; restart_tool;;
 		p ) prj_selector;;
 		c ) clean; restart_tool;;
-		i ) install_proprietary; restart_tool;;
+		i ) install_dependencies; restart_tool;;
 		x ) clear; exit 0;;
 		* ) tool_cli;;
 	esac
