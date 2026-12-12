@@ -1,21 +1,22 @@
 #!/bin/bash
 DIRTOOLS="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
-DIRSCRIPTS=$DIRTOOLS/tool
-ROMTOOLSCONF=$DIRSCRIPTS/romtools.conf
-BIN=$DIRSCRIPTS/bin
-PYSCRIPTS=$BIN/py
-ABIEBIN=$BIN/booteditor
-DIRIN=$DIRTOOLS/input
-DIROUT=$DIRTOOLS/output
-WORKDIR=$DIRTOOLS/ROM_WORKDIR
-TMPDIR=$DIRSCRIPTS/tmp
+DIRSCRIPTS="$DIRTOOLS/tool"
+ROMTOOLSCONF="$DIRSCRIPTS/romtools.conf"
+BIN="$DIRSCRIPTS/bin"
+PYSCRIPTS="$BIN/py"
+ABIEBIN="$BIN/booteditor"
+DIRIN="$DIRTOOLS/input"
+DIROUT="$DIRTOOLS/output"
+WORKDIR="$DIRTOOLS/ROM_WORKDIR"
+TMPDIR="$DIRSCRIPTS/tmp"
+export UITYPE=${UITYPE:-none}
 export sudo_cmd=${sudo_cmd:-null}
-export PRJDIR=${PRJDIR:-none}
-export superdir=${superdir:-none}
-export ext4dir=${ext4dir:-none}
-export erofsdir=${erofsdir:-none}
-export f2fsdir=${f2fsdir:-none}
-export u_bootdir=${u_bootdir:-none}
+export PRJDIR="${PRJDIR:-none}"
+export superdir="${superdir:-none}"
+export ext4dir="${ext4dir:-none}"
+export erofsdir="${erofsdir:-none}"
+export f2fsdir="${f2fsdir:-none}"
+export u_bootdir="${u_bootdir:-none}"
 export usable_threads=${usable_threads:-1}
 export vendor_odm_bin_fcontexts=${vendor_odm_bin_fcontexts:-none}
 export other_bin_fcontexts=${other_bin_fcontexts:-none}
@@ -70,19 +71,19 @@ restart_tool() {
 }
 
 banner() {
+	local override=$1
 	clear
-	echo -e "${LC}+-------------------------+"
-	echo -e "${LC}|   ROM TOOLS FOR LINUX   |"
-	echo -e "${LC}|        by  Danda        |"
-	echo -e "${LC}+-------------------------+${NC}"
+	if [[ $UITYPE == "cli" ]] || [[ $override == "true" ]]; then
+		echo -e "${LC}░█▀▄░█▀█░█▄█░▀█▀░█▀█░█▀█░█░░░█▀▀"
+		echo -e "${LC}░█▀▄░█░█░█░█░░█░░█░█░█░█░█░░░▀▀█"
+		echo -e "${LC}░▀░▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀${NC}"
+	fi
 }
 
-booteditor_banner() {
-	clear
-	echo -e "${LC}+-------------------------+"
-	echo -e "${LC}|Android Boot Image Editor|"
-	echo -e "${LC}|         by cfig         |"
-	echo -e "${LC}+-------------------------+${NC}"
+tui_anchor() {
+	if [[ $UITYPE == "tui" ]]; then
+		echo "-------------------"
+	fi
 }
 
 getvalue() { grep "^$1=" "$2" 2>/dev/null | tail -n1 | cut -d= -f2-; }
@@ -91,51 +92,38 @@ gen_randomstring() { tr -dc 'a-zA-Z0-9' < /dev/urandom | head -c 16; }
 
 give_perm() {
 	local partition=$1
-	rootc chown -R $USER:$USER $PRJDIR/$partition > /dev/null 2>&1
+	rootc chown -R $USER:$USER "$PRJDIR"/$partition > /dev/null 2>&1
 }
 
 restore_perm() {
 	local partition=$1
 	if [[ $(echo $partition | grep "vendor") != "" ]]; then
-		rootc chown -R 0:0 $PRJDIR/$partition/
-		rootc chown -R 0:2000 $PRJDIR/$partition/bin
-		rootc chown 0:2000 $(rootc find $PRJDIR/$partition -type d)
+		rootc chown -R 0:0 "$PRJDIR"/$partition/
+		rootc chown -R 0:2000 "$PRJDIR"/$partition/bin
+		rootc chown 0:2000 $(rootc find "$PRJDIR"/$partition -type d)
 	elif [[ $(echo $partition | grep "system") != "" ]]; then
-		rootc chown -R 0:0 $PRJDIR/$partition
-		rootc chown -R 0:2000 $PRJDIR/$partition/system/bin
+		rootc chown -R 0:0 "$PRJDIR"/$partition
+		rootc chown -R 0:2000 "$PRJDIR"/$partition/system/bin
 	else
-		rootc chown -R 0:0 $PRJDIR/$partition
-		rootc chown -R 0:2000 $PRJDIR/$partition/bin
+		rootc chown -R 0:0 "$PRJDIR"/$partition
+		rootc chown -R 0:2000 "$PRJDIR"/$partition/bin
 	fi
 }
 
 setup() {
-	clear
-	set_usable_threads
-	set_bin_files_autogencontext
-	if [[ ! -d $WORKDIR ]] ||
-	[[ ! -d $DIRIN ]] ||
-	[[ ! -d $DIROUT ]] ||
-	[[ ! -d $TMPDIR ]]; then
-		mkdir -p $DIRIN \
-		         $DIROUT \
-		         $WORKDIR \
-				 $TMPDIR
+	initial_setup_if_needed
+	set_var_from_conf
+	if [[ ! -d "$WORKDIR" ]] ||
+	[[ ! -d "$DIRIN" ]] ||
+	[[ ! -d "$DIROUT" ]] ||
+	[[ ! -d "$TMPDIR" ]]; then
+		mkdir -p "$DIRIN" \
+		         "$DIROUT" \
+		         "$WORKDIR" \
+				 "$TMPDIR"
 	fi
 
-	local romtools_bin=/bin/romtools
-	local startscript=$DIRTOOLS/start
-	if [[ -L $romtools_bin ]]; then
-    	if [[ ! -e $romtools_bin || ! -f $romtools_bin ]]; then
-			rootc rm -rf $romtools_bin
-			rootc ln -s "$startscript" $romtools_bin
-		fi
-	else
-		rootc rm -rf $romtools_bin
-		rootc ln -s "$startscript" $romtools_bin
-	fi
-
-	if [[ $PRJDIR == "none" ]]; then
+	if [[ "$PRJDIR" == "none" ]]; then
 		prj_selector
 	fi
 }
@@ -144,20 +132,20 @@ clean() {
 	clear
 	echo "cleaning..."
 
-	rm -rf $DIRIN \
-	       $DIROUT \
-	       $PRJDIR/* \
-		   $TMPDIR \
-		   $ABIEBIN/uiderrors \
-		   $ABIEBIN/*.img*
+	rm -rf "$DIRIN"/* \
+	       "$DIROUT"/* \
+	       "$PRJDIR"/* \
+		   "$TMPDIR"/* \
+		   "$ABIEBIN"/uiderrors \
+		   "$ABIEBIN"/*.img*
 		   
-	rootc find $DIRSCRIPTS/ -name "__pycache__" -type d -exec rm -rf {} +
+	rootc find "$DIRSCRIPTS"/ -name "__pycache__" -type d -exec rm -rf {} +
 
 	echo -e "${G}Done!${NC}"
 }
 
 check_spaces() {
-	local dir=$1
+	local dir="$1"
 	local bad
 	bad=$(find "$dir" -maxdepth 1 -name '* *' -printf '%f\n' 2>/dev/null)
 	if [[ -n $bad ]]; then
@@ -170,7 +158,7 @@ check_spaces() {
 }
 
 file_selector() {
-	local selected_dir=$1
+	local selected_dir="$1"
 	local file_extension=$2
 	local message=$3
 	check_spaces "$selected_dir" || start_tools
@@ -180,6 +168,7 @@ file_selector() {
 		local showfilescmd="ls -1 $selected_dir/"
 	fi
 	if $showfilescmd > /dev/null 2>&1 ; then
+	   tui_anchor
 	   $showfilescmd | sed 's:.*/::' | awk '{print NR ".", $0}'
 	   local nofilesfound=0
 	else
@@ -200,27 +189,27 @@ file_selector() {
 	local CHOOSE=$REPLY
 	if [[ $CHOOSE == "0" ]]; then
 	   clear
-	   FILE=$(ls -1 $selected_dir/*$file_extension | sed 's:.*/::' | sed "s/${file_extension}$//")
+	   FILE=$(ls -1 "$selected_dir"/*$file_extension | sed 's:.*/::' | sed "s/${file_extension}$//")
 	elif [[ $CHOOSE == "x" ]]; then
 	   start_tools
 	elif [[ $CHOOSE == "" ]]; then
 	   clear
 	   banner
 	   echo ""
-	   file_selector $selected_dir $file_extension "$message"
+	   file_selector "$selected_dir" $file_extension "$message"
 	else
-	   if [[ $(ls -1 $selected_dir | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)") == "" ]]; then
+	   if [[ $(ls -1 "$selected_dir" | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)") == "" ]]; then
 	      clear
 	      banner
 	      echo ""
-	      file_selector $selected_dir $file_extension "$message"
+	      file_selector "$selected_dir" $file_extension "$message"
 	   fi
 	   if [[ $file_extension == "" ]]; then
-	      FILE=$(ls -1 $selected_dir | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
+	      FILE=$(ls -1 "$selected_dir" | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
 	      clear
 	      echo "Selected: $FILE"
 	   else
-	      local file1=$(ls -1 $selected_dir/*$file_extension | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}' | sed "s/$file_extension//")
+	      local file1=$(ls -1 "$selected_dir"/*$file_extension | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}' | sed "s/$file_extension//")
 	      local file2=${file1%/}
 	      local file3=${file2##*/}
 	      FILE=$file3
@@ -231,10 +220,11 @@ file_selector() {
 }
 
 extracted_partition_selector() {
-	local selected_dir=$1
+	local selected_dir="$1"
 	local message=$2
-	if ls -1 $selected_dir > /dev/null 2>&1 ; then
-	   find $selected_dir -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | grep -v "config" | awk '{print NR ".", $0}'
+	if ls -1 "$selected_dir" > /dev/null 2>&1 ; then
+	   tui_anchor
+	   find "$selected_dir" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | grep -v "config" | awk '{print NR ".", $0}'
 	   local nofoldersfound=0
 	else
 	   echo -e "${R}No extracted partition(s) found! ${NC}"
@@ -249,16 +239,16 @@ extracted_partition_selector() {
 	local CHOOSE=$REPLY
 	if [[ $CHOOSE == "0" ]]; then
 	   clear
-	   FOLDER=$(ls -1 $selected_dir | grep -v "config")
+	   FOLDER=$(ls -1 "$selected_dir" | grep -v "config")
 	elif [[ $CHOOSE == "x" ]]; then
 	   start_tools
 	elif [[ $CHOOSE == "" ]]; then
 	   clear
 	   banner
 	   echo ""
-	   extracted_partition_selector $selected_dir "$message"
+	   extracted_partition_selector "$selected_dir" "$message"
 	else
-	   FOLDER=$(find $selected_dir -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | grep -v "config" | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
+	   FOLDER=$(find "$selected_dir" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | grep -v "config" | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
 	   if [[ $FOLDER != "" ]]; then
 	      clear
 	      echo "Selected: $FOLDER"
@@ -266,25 +256,25 @@ extracted_partition_selector() {
 	      clear
 	      banner
 	      echo ""
-	      extracted_partition_selector $selected_dir "$message"
+	      extracted_partition_selector "$selected_dir" "$message"
 	   fi
 	fi
 }
 
 resize_img(){
-	local DIRIMG_RESIZE=$1
+	local DIRIMG_RESIZE="$1"
 	if [[ $2 == "smallest" ]]; then
-		rootc e2fsck -yf $DIRIMG_RESIZE > /dev/null 2>&1
-		rootc resize2fs -M $DIRIMG_RESIZE > /dev/null 2>&1
-		rootc e2fsck -yf $DIRIMG_RESIZE > /dev/null 2>&1
+		rootc e2fsck -yf "$DIRIMG_RESIZE" > /dev/null 2>&1
+		rootc resize2fs -M "$DIRIMG_RESIZE" > /dev/null 2>&1
+		rootc e2fsck -yf "$DIRIMG_RESIZE" > /dev/null 2>&1
 	elif [[ $2 == "freespace" ]]; then
-		rootc e2fsck -yf $DIRIMG_RESIZE > /dev/null 2>&1
-		rootc resize2fs -M $DIRIMG_RESIZE > /dev/null 2>&1
-		rootc e2fsck -yf $DIRIMG_RESIZE > /dev/null 2>&1
-		local vsizenow=$(ls -nl $DIRIMG_RESIZE | awk '{print $5}')
+		rootc e2fsck -yf "$DIRIMG_RESIZE" > /dev/null 2>&1
+		rootc resize2fs -M "$DIRIMG_RESIZE" > /dev/null 2>&1
+		rootc e2fsck -yf "$DIRIMG_RESIZE" > /dev/null 2>&1
+		local vsizenow=$(ls -nl "$DIRIMG_RESIZE" | awk '{print $5}')
 		local sizeimg=$((($vsizenow + ${FREESPACE}000000)/1000))K
-		rootc resize2fs $DIRIMG_RESIZE $sizeimg > /dev/null 2>&1
-		rootc e2fsck -yf $DIRIMG_RESIZE > /dev/null 2>&1
+		rootc resize2fs "$DIRIMG_RESIZE" $sizeimg > /dev/null 2>&1
+		rootc e2fsck -yf "$DIRIMG_RESIZE" > /dev/null 2>&1
 	fi
 }
 
@@ -296,70 +286,72 @@ patch_merge_fsconf_contexts() {
 
 repack_bootimg() {
 	clear
-	booteditor_banner
+	banner
+	echo -e "${LC} cfig Android Boot Image Editor${NC}"
 	echo " "
 	echo "choose which image you wanted to repack"
 	echo " "
-	extracted_partition_selector $u_bootdir "Repack all images shown"
+	extracted_partition_selector "$u_bootdir" "Repack all images shown"
 	for imgname in $FOLDER; do
 		local img=$imgname.img
-		if [[ $img != "vbmeta.img" ]] && [[ -f $DIRIN/vbmeta.img ]]; then
-			mv $DIRIN/vbmeta.img $ABIEBIN/
-		elif [[ $img != "vbmeta.img" ]] && [[ -f $u_bootdir/vbmeta/vbmeta.img ]]; then
-			mv $u_bootdir/vbmeta/vbmeta.img $ABIEBIN/
+		if [[ $img != "vbmeta.img" ]] && [[ -f "$DIRIN"/vbmeta.img ]]; then
+			mv "$DIRIN"/vbmeta.img "$ABIEBIN"/
+		elif [[ $img != "vbmeta.img" ]] && [[ -f "$u_bootdir"/vbmeta/vbmeta.img ]]; then
+			mv "$u_bootdir"/vbmeta/vbmeta.img "$ABIEBIN"/
 		fi
-		mv $u_bootdir/$imgname/$img $ABIEBIN/
-		mv $u_bootdir/$imgname $ABIEBIN/build
-		cd $ABIEBIN
-		java -jar $ABIEBIN/bbootimg/bbootimg.jar pack
-		cd $DIRTOOLS
-		mv $ABIEBIN/$img $ABIEBIN/build
-		mv $ABIEBIN/build $u_bootdir/$imgname
-		if [[ -f $ABIEBIN/$img.signed ]]; then
-			mv $ABIEBIN/$img.signed $DIROUT/$imgname.signed.img
+		mv "$u_bootdir"/$imgname/$img "$ABIEBIN"/
+		mv "$u_bootdir"/$imgname "$ABIEBIN"/build
+		cd "$ABIEBIN"
+		java -jar "$ABIEBIN"/bbootimg/bbootimg.jar pack
+		cd "$DIRTOOLS"
+		mv "$ABIEBIN"/$img "$ABIEBIN"/build
+		mv "$ABIEBIN"/build "$u_bootdir"/$imgname
+		if [[ -f "$ABIEBIN"/$img.signed ]]; then
+			mv "$ABIEBIN"/$img.signed "$DIROUT"/$imgname.signed.img
 			echo ""
 			echo -e "${G}Output: $DIROUT/$imgname.signed.img${NC}"
-		elif [[ -f $ABIEBIN/$img.clear ]]; then
-			mv $ABIEBIN/$img.clear $DIROUT/$imgname.unsigned.img
+		elif [[ -f "$ABIEBIN"/$img.clear ]]; then
+			mv "$ABIEBIN"/$img.clear "$DIROUT"/$imgname.unsigned.img
 			echo ""
 			echo -e "${G}Output: $DIROUT/$imgname.unsigned.img${NC}"
 		else
 			echo ""
 			echo -e "${R}Repacking failed!${NC}"
 		fi
-		if [[ $img != "vbmeta.img" ]] && [[ -f $ABIEBIN/vbmeta.img ]] && [[ -d $u_bootdir/vbmeta ]]; then
-			mv $ABIEBIN/vbmeta.img $u_bootdir/vbmeta/
-		elif [[ $img != "vbmeta.img" ]] && [[ -f $ABIEBIN/vbmeta.img ]] && [[ ! -d $u_bootdir/vbmeta ]]; then
-			mv $ABIEBIN/vbmeta.img $DIRIN/
+		if [[ $img != "vbmeta.img" ]] && [[ -f "$ABIEBIN"/vbmeta.img ]] && [[ -d "$u_bootdir"/vbmeta ]]; then
+			mv "$ABIEBIN"/vbmeta.img "$u_bootdir"/vbmeta/
+		elif [[ $img != "vbmeta.img" ]] && [[ -f "$ABIEBIN"/vbmeta.img ]] && [[ ! -d "$u_bootdir"/vbmeta ]]; then
+			mv "$ABIEBIN"/vbmeta.img "$DIRIN"/
 		fi
 	done
 }
 
 unpack_bootimg() {
 	clear
-	booteditor_banner
+	banner
+	echo -e "${LC} cfig Android Boot Image Editor${NC}"
 	echo " "
 	echo "choose which image you wanted to unpack"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	local img=$FILE.img
 	local extracted_folder=$FILE
-	mkdir -p $u_bootdir
-	if [[ -d $u_bootdir/$extracted_folder ]]; then
-		rm -rf $u_bootdir/$extracted_folder
+	mkdir -p "$u_bootdir"
+	if [[ -d "$u_bootdir"/$extracted_folder ]]; then
+		rm -rf "$u_bootdir"/$extracted_folder
 	fi
-	if [[ $img != "vbmeta.img" ]] && [[ -f $DIRIN/vbmeta.img ]]; then
-	   mv $DIRIN/vbmeta.img $ABIEBIN/
+	if [[ $img != "vbmeta.img" ]] && [[ -f "$DIRIN"/vbmeta.img ]]; then
+	   mv "$DIRIN"/vbmeta.img "$ABIEBIN"/
 	fi
-	cd $ABIEBIN/
-	mv $DIRIN/$img $ABIEBIN/
-	java -jar $ABIEBIN/bbootimg/bbootimg.jar unpack
-	mv $ABIEBIN/$img $ABIEBIN/build/
-	mv $ABIEBIN/build $u_bootdir/$extracted_folder
-	if [[ $img != "vbmeta.img" ]] && [[ -f $ABIEBIN/vbmeta.img ]]; then
-	   mv $ABIEBIN/vbmeta.img $DIRIN/
+	cd "$ABIEBIN"/
+	mv "$DIRIN"/$img "$ABIEBIN"/
+	java -jar "$ABIEBIN"/bbootimg/bbootimg.jar unpack
+	mv "$ABIEBIN"/$img "$ABIEBIN"/build/
+	mv "$ABIEBIN"/build "$u_bootdir"/$extracted_folder
+	if [[ $img != "vbmeta.img" ]] && [[ -f "$ABIEBIN"/vbmeta.img ]]; then
+	   mv "$ABIEBIN"/vbmeta.img "$DIRIN"/
 	fi
-	cd $DIRTOOLS
+	cd "$DIRTOOLS"
 	echo ""
 	echo -e "Output: $u_bootdir/$extracted_folder"
 }
@@ -415,15 +407,15 @@ convert_ext4_erofs() {
 	echo "Starting conversion..."
 	echo ""
 	echo "- Unpacking $image image (ext4)"
-	if [[ -d $ext4dir/$image ]]; then
-		rm -rf $ext4dir/$image $ext4dir/config/$image
+	if [[ -d "$ext4dir"/$image ]]; then
+		rm -rf "$ext4dir"/$image "$ext4dir"/config/$image
 	fi
-	rootc $PYSCRIPTS/imgextractor.py $DIRIN/$image.img $ext4dir > /dev/null 2>&1
-	rootc chown -R $USER:$USER $ext4dir
+	rootc "$PYSCRIPTS"/imgextractor.py "$DIRIN"/$image.img "$ext4dir" > /dev/null 2>&1
+	rootc chown -R $USER:$USER "$ext4dir"
 
 	echo "- Rebuilding $image as erofs image..."
 	if repack_ext4_as_erofs_cmd $image $compression $legacy > /dev/null 2>&1; then
-	   rm -rf $DIRIN/$image.img $ext4dir/$image $ext4dir/config/$image
+	   rm -rf "$DIRIN"/$image.img "$ext4dir"/$image "$ext4dir"/config/$image
 	   echo ""
 	   echo -e "${G}Conversion done..."
 	   echo -e "Output : $DIROUT/$image.erofs.img ${NC}"
@@ -437,15 +429,15 @@ convert_ext4_f2fs() {
 	echo "Starting conversion..."
 	echo ""
 	echo "- Unpacking $image image (ext4)"
-	if [[ -d $ext4dir/$image ]]; then
-		rm -rf $ext4dir/$image $ext4dir/config/$image
+	if [[ -d "$ext4dir"/$image ]]; then
+		rm -rf "$ext4dir"/$image "$ext4dir"/config/$image
 	fi
-	rootc $PYSCRIPTS/imgextractor.py $DIRIN/$image.img $ext4dir > /dev/null 2>&1
-	rootc chown -R $USER:$USER $ext4dir
+	rootc "$PYSCRIPTS"/imgextractor.py "$DIRIN"/$image.img "$ext4dir" > /dev/null 2>&1
+	rootc chown -R $USER:$USER "$ext4dir"
 
 	echo "- Rebuilding $image as erofs image..."
 	if repack_ext4_as_f2fs_cmd $image > /dev/null 2>&1; then
-	   rm -rf $DIRIN/$image.img $ext4dir/$image $ext4dir/config/$image
+	   rm -rf "$DIRIN"/$image.img "$ext4dir"/$image "$ext4dir"/config/$image
 	   echo ""
 	   echo -e "${G}Conversion done..."
 	   echo -e "Output : $DIROUT/$image.f2fs.img ${NC}"
@@ -459,20 +451,20 @@ convert_erofs_ext4(){
 	echo "Starting conversion..."
 	echo ""
 	echo "- Unpacking $image image (erofs)"
-	if [[ -d $erofsdir/$image ]]; then
-		rm -rf $erofsdir/$image $erofsdir/config/${image}_*
+	if [[ -d "$erofsdir"/$image ]]; then
+		rm -rf "$erofsdir"/$image "$erofsdir"/config/${image}_*
 	fi
-	$BIN/extract.erofs -T${usable_threads} -i $DIRIN/$image.img -o $erofsdir -x > /dev/null 2>&1
+	"$BIN"/extract.erofs -T${usable_threads} -i "$DIRIN"/$image.img -o "$erofsdir" -x > /dev/null 2>&1
 	        
 	echo "- Rebuilding $image as ext4 image..."
-	local foldersize=$(du -s -B1 $erofsdir/$image | awk '{print $1}')
+	local foldersize=$(du -s -B1 "$erofsdir"/$image | awk '{print $1}')
 	local SIZE=$(($foldersize + $foldersize * 1/10))
 	if (( $SIZE < 1474560 )); then
-	    local SIZE=`rootc du -sk $erofsdir/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
+	    local SIZE=`rootc du -sk "$erofsdir"/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
 	fi
 	if repack_erofs_as_ext4_cmd $image $SIZE > /dev/null 2>&1; then
-	   resize_img $DIROUT/$image.ext4.img smallest
-	   rm -rf $DIRIN/$image.img $erofsdir/$image $erofsdir/config/${image}_*
+	   resize_img "$DIROUT"/$image.ext4.img smallest
+	   rm -rf "$DIRIN"/$image.img "$erofsdir"/$image "$erofsdir"/config/${image}_*
 	   echo ""
 	   echo -e "${G}Conversion done..."
 	   echo -e "Output : $DIROUT/$image.ext4.img ${NC}"
@@ -486,14 +478,14 @@ convert_erofs_f2fs(){
 	echo "Starting conversion..."
 	echo ""
 	echo "- Unpacking $image image (erofs)"
-	if [[ -d $erofsdir/$image ]]; then
-		rm -rf $erofsdir/$image $erofsdir/config/${image}_*
+	if [[ -d "$erofsdir"/$image ]]; then
+		rm -rf "$erofsdir"/$image "$erofsdir"/config/${image}_*
 	fi
-	$BIN/extract.erofs -T${usable_threads} -i $DIRIN/$image.img -o $erofsdir -x > /dev/null 2>&1
+	"$BIN"/extract.erofs -T${usable_threads} -i "$DIRIN"/$image.img -o "$erofsdir" -x > /dev/null 2>&1
 	        
 	echo "- Rebuilding $image as f2fs image..."
 	if repack_erofs_as_f2fs_cmd $image > /dev/null 2>&1; then
-	   rm -rf $DIRIN/$image.img $erofsdir/$image $erofsdir/config/${image}_*
+	   rm -rf "$DIRIN"/$image.img "$erofsdir"/$image "$erofsdir"/config/${image}_*
 	   echo ""
 	   echo -e "${G}Conversion done..."
 	   echo -e "Output : $DIROUT/$image.f2fs.img ${NC}"
@@ -507,20 +499,20 @@ convert_f2fs_ext4() {
 	echo "Starting conversion..."
 	echo ""
 	echo "- Unpacking $image image (f2fs)"
-	if [[ -d $f2fsdir/$image ]]; then
-		rm -rf $f2fsdir/$image $f2fsdir/config/${image}_*
+	if [[ -d "$f2fsdir"/$image ]]; then
+		rm -rf "$f2fsdir"/$image "$f2fsdir"/config/${image}_*
 	fi
-	$BIN/extract.f2fs -o $f2fsdir $DIRIN/$image.img > /dev/null 2>&1
+	"$BIN"/extract.f2fs -o "$f2fsdir" "$DIRIN"/$image.img > /dev/null 2>&1
 	        
 	echo "- Rebuilding $image as ext4 image..."
-	local foldersize=$(du -s -B1 $f2fsdir/$image | awk '{print $1}')
+	local foldersize=$(du -s -B1 "$f2fsdir"/$image | awk '{print $1}')
 	local SIZE=$(($foldersize + $foldersize * 1/10))
 	if (( $SIZE < 1474560 )); then
-	    local SIZE=`rootc du -sk $f2fsdir/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
+	    local SIZE=`rootc du -sk "$f2fsdir"/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
 	fi
 	if repack_f2fs_as_ext4_cmd $image $SIZE > /dev/null 2>&1; then
-	   resize_img $DIROUT/$image.ext4.img smallest
-	   rm -rf $DIRIN/$image.img $f2fsdir/$image $f2fsdir/config/${image}_*
+	   resize_img "$DIROUT"/$image.ext4.img smallest
+	   rm -rf "$DIRIN"/$image.img "$f2fsdir"/$image "$f2fsdir"/config/${image}_*
 	   echo ""
 	   echo -e "${G}Conversion done..."
 	   echo -e "Output : $DIROUT/$image.ext4.img ${NC}"
@@ -580,14 +572,14 @@ convert_f2fs_erofs() {
 	echo "Starting conversion..."
 	echo ""
 	echo "- Unpacking $image image (f2fs)"
-	if [[ -d $f2fsdir/$image ]]; then
-		rm -rf $f2fsdir/$image $f2fsdir/config/${image}_*
+	if [[ -d "$f2fsdir"/$image ]]; then
+		rm -rf "$f2fsdir"/$image "$f2fsdir"/config/${image}_*
 	fi
-	$BIN/extract.f2fs -o $f2fsdir $DIRIN/$image.img > /dev/null 2>&1
+	"$BIN"/extract.f2fs -o "$f2fsdir" "$DIRIN"/$image.img > /dev/null 2>&1
 	        
 	echo "- Rebuilding $image as erofs image..."
 	if repack_f2fs_as_erofs_cmd $image $compression $legacy > /dev/null 2>&1; then
-	   rm -rf $DIRIN/$image.img $f2fsdir/$image $f2fsdir/config/${image}_*
+	   rm -rf "$DIRIN"/$image.img "$f2fsdir"/$image "$f2fsdir"/config/${image}_*
 	   echo ""
 	   echo -e "${G}Conversion done..."
 	   echo -e "Output : $DIROUT/$image.erofs.img ${NC}"
@@ -601,12 +593,12 @@ rebuild_ext4(){
 	echo "Starting rebuilding..."
 	echo ""
 	echo "- Extracting $partition"
-	mkdir -p $PRJDIR/rebuildimg
-	rootc $PYSCRIPTS/imgextractor.py $DIRIN/$partition.img $PRJDIR/rebuildimg > /dev/null 2>&1
-	local foldersize=$(rootc du -s -B1 $PRJDIR/rebuildimg/$partition | awk '{print $1}')
+	mkdir -p "$PRJDIR"/rebuildimg
+	rootc "$PYSCRIPTS"/imgextractor.py "$DIRIN"/$partition.img "$PRJDIR"/rebuildimg > /dev/null 2>&1
+	local foldersize=$(rootc du -s -B1 "$PRJDIR"/rebuildimg/$partition | awk '{print $1}')
 	local SIZE=$(($foldersize + $foldersize * 1/10))
 	if (( $SIZE < 1474560 )); then
-		local SIZE=`rootc du -sk $PRJDIR/rebuildimg/$partition | awk '{$1*=1024;$1=int($1*8);printf $1}'`
+		local SIZE=`rootc du -sk "$PRJDIR"/rebuildimg/$partition | awk '{$1*=1024;$1=int($1*8);printf $1}'`
 	fi
 	echo "- Rebuilding $partition..."
 
@@ -614,22 +606,22 @@ rebuild_ext4(){
 	if [[ "$partition" =~ ^system(_[ab])?$ ]]; then
 		mountpoint=""
 	fi
-	if rootc $BIN/make_ext4fs -J -T -1 \
+	if rootc "$BIN"/make_ext4fs -J -T -1 \
 		   -S "$PRJDIR/rebuildimg/config/$partition/${partition}_file_contexts" \
 		   -C "$PRJDIR/rebuildimg/config/$partition/${partition}_fs_config" \
 		   -l "$SIZE" \
 		   -L "/$mountpoint" \
 		   -a "/$partition" \
 		   "$DIROUT/$partition.img" "$PRJDIR/rebuildimg/$partition" > /dev/null 2>&1; then
-		resize_img $DIROUT/$partition.img smallest
-		rm -rf $DIRIN/$partition.img
+		resize_img "$DIROUT"/$partition.img smallest
+		rm -rf "$DIRIN"/$partition.img
 		echo ""
 		echo -e "${G}Rebuild done..."
 		echo -e "Output : $DIROUT/$partition.img ${NC}"
 	else
 		echo -e "${R}Rebuild Failed! ${NC}"
 	fi
-	rootc rm -rf $PRJDIR/rebuildimg
+	rootc rm -rf "$PRJDIR"/rebuildimg
 }
 
 rebuild_ext4_single() {
@@ -638,13 +630,13 @@ rebuild_ext4_single() {
 	echo " "
 	echo "choose which image you wanted to rebuild"
 	echo " "
-	file_selector $DIRIN ".img" "Rebuild all ext4 image shown above"
+	file_selector "$DIRIN" ".img" "Rebuild all ext4 image shown above"
 	for partition in $FILE; do
-		if [[ $(rootc blkid -o value -s TYPE $DIRIN/$partition.img) == ext4 ]]; then
+		if [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$partition.img) == ext4 ]]; then
 		  rebuild_ext4
 		else
 		   echo ""
-		   echo -e "${R}$partition.img fs type is $(rootc blkid -o value -s TYPE $DIRIN/$partition.img), aborting... ${NC}"
+		   echo -e "${R}$partition.img fs type is $(rootc blkid -o value -s TYPE "$DIRIN"/$partition.img), aborting... ${NC}"
 		fi
 	done
 }
@@ -655,23 +647,23 @@ datbr_raw() {
 	echo " "
 	echo "choose which image you wanted to extract"
 	echo " "
-	file_selector $DIRIN ".new.dat.br"
+	file_selector "$DIRIN" ".new.dat.br"
 	local imgname=$FILE
 
-	if [ -f $DIRIN/$imgname.new.dat.br ]; then
+	if [ -f "$DIRIN"/$imgname.new.dat.br ]; then
 		echo "Unpacking..."
 		echo " "
-		brotli -d $DIRIN/$imgname.new.dat.br
+		brotli -d "$DIRIN"/$imgname.new.dat.br
 
-		rm -rf $DIRIN/$imgname.new.dat.br
+		rm -rf "$DIRIN"/$imgname.new.dat.br
 
-		python3 $PYSCRIPTS/sdat2img.py $DIRIN/$imgname.transfer.list $DIRIN/$imgname.new.dat $DIROUT/$imgname.img  > /dev/null 2>&1
+		python3 "$PYSCRIPTS"/sdat2img.py "$DIRIN"/$imgname.transfer.list "$DIRIN"/$imgname.new.dat "$DIROUT"/$imgname.img  > /dev/null 2>&1
 		echo " "
 		echo "Cleaning input folder..."
 
 		echo " "
-		if [[ -f $DIROUT/$imgname.img ]] && [[ $(ls -l $DIROUT/$imgname.img | awk '{print $5}') != "0" ]]; then
-		   rm -rf $DIRIN/$imgname.*
+		if [[ -f "$DIROUT"/$imgname.img ]] && [[ $(ls -l "$DIROUT"/$imgname.img | awk '{print $5}') != "0" ]]; then
+		   rm -rf "$DIRIN"/$imgname.*
 		   echo -e "${G}Done! Output : $DIROUT/$imgname.img ${NC}"
 		else
 		   echo -e "${R}Decompression Failed! ${NC}"
@@ -685,12 +677,13 @@ compress_zstd() {
 	echo " "
 	echo "choose which file you wanted to compress"
 	echo " "
-	file_selector $DIRIN ""
+	file_selector "$DIRIN" ""
 	local filename=$FILE
 	
-	if [ -f $DIRIN/$filename ]; then
+	if [ -f "$DIRIN"/$filename ]; then
 		echo " "
-		echo "Input zstd suffix (leave it empty if you want .zst) :"
+		echo "Input zstd suffix"
+		echo "Leave it empty if you want the default .zst"
 		read
 		local ZSTDSUFFIX=.$REPLY
 		if [[ $ZSTDSUFFIX == "." ]]; then
@@ -701,13 +694,17 @@ compress_zstd() {
 		
 		echo " "
 		echo "Input zstd compression lvl (1-19) :"
+		echo "Leave it empty if you want the default (7)"
 		read
 		local ZSTDLVL=$REPLY
+		if [[ $ZSTDLVL == "" ]]; then
+			local ZSTDLVL=9
+		fi
 		
 		echo " "
 		echo "Compressing $filename to ${filename}$ZSTDSUFFIX (zstd)"
-		if zstd -${ZSTDLVL} -T${usable_threads} $DIRIN/$filename -o $DIROUT/${filename}$ZSTDSUFFIX; then
-		   rm -rf $DIRIN/$filename
+		if zstd -${ZSTDLVL} -T${usable_threads} "$DIRIN"/$filename -o "$DIROUT"/${filename}$ZSTDSUFFIX; then
+		   rm -rf "$DIRIN"/$filename
 		   echo " "
 		   echo -e "${G}Done! Output : $DIROUT/${filename}$ZSTDSUFFIX ${NC}"
 		else
@@ -722,11 +719,11 @@ decompress_zstd() {
 	echo " "
 	echo "choose which file you wanted to decompress"
 	echo " "
-	file_selector $DIRIN ""
+	file_selector "$DIRIN" ""
 	local filename=$FILE
 	
-	if [[ $(file $DIRIN/$filename | grep "Zstandard") != "" ]]; then
-		mv $DIRIN/$filename $DIRIN/$filename.zst
+	if [[ $(file "$DIRIN"/$filename | grep "Zstandard") != "" ]]; then
+		mv "$DIRIN"/$filename "$DIRIN"/$filename.zst
 		
 		echo " "
 		echo "Input $filename output name :"
@@ -735,8 +732,8 @@ decompress_zstd() {
 		
 		echo " "
 		echo "Decompressing $filename (zstd)"
-		if zstd -d $DIRIN/$filename.zst -o $DIROUT/$outputname; then
-		   rm -rf $DIRIN/$filename.*
+		if zstd -d "$DIRIN"/$filename.zst -o "$DIROUT"/$outputname; then
+		   rm -rf "$DIRIN"/$filename.*
 		   echo " "
 		   echo -e "${G}Done! Output : $DIROUT/$outputname ${NC}"
 		else
@@ -750,21 +747,21 @@ decompress_zstd() {
 
 unpack_ext4() {
 	local image=$1
-	mkdir -p $ext4dir
-	if [[ -d $ext4dir/$image ]]; then
+	mkdir -p "$ext4dir"
+	if [[ -d "$ext4dir"/$image ]]; then
 		echo "Folder named $image in $ext4dir exists, it will be deleted!"
 		echo "Move it somewhere first if its important"
 		echo "Press ENTER to confirm."
 		read
-		rm -rf $ext4dir/$image
-		rm -rf $ext4dir/config/$image
+		rm -rf "$ext4dir"/$image
+		rm -rf "$ext4dir"/config/$image
 	fi
 	echo ""
-	if rootc $PYSCRIPTS/imgextractor.py $DIRIN/$image.img $ext4dir; then
-		rootc chown -R $USER:$USER $ext4dir
+	if rootc "$PYSCRIPTS"/imgextractor.py "$DIRIN"/$image.img "$ext4dir"; then
+		rootc chown -R $USER:$USER "$ext4dir"
 		echo ""
 		echo -e "${G}Output : $ext4dir/$image ${NC}"
-		rm -rf $DIRIN/$image.img
+		rm -rf "$DIRIN"/$image.img
 	else
 		echo -e "${R}Unpacking failed!${NC}"
 	fi
@@ -772,20 +769,20 @@ unpack_ext4() {
 
 unpack_erofs() {
 	local image=$1
-	mkdir -p $erofsdir
-	if [[ -d $erofsdir/$image ]]; then
+	mkdir -p "$erofsdir"
+	if [[ -d "$erofsdir"/$image ]]; then
 		echo "Folder named $image in $erofsdir exists, it will be deleted!"
 		echo "Move it somewhere first if its important"
 		echo "Press ENTER to confirm."
 		read
-		rm -rf $erofsdir/$image
-		rm -rf $erofsdir/config/${image}_*
+		rm -rf "$erofsdir"/$image
+		rm -rf "$erofsdir"/config/${image}_*
 	fi
 	echo ""
-	if $BIN/extract.erofs -T${usable_threads} -i $DIRIN/$image.img -o $erofsdir -x; then
+	if "$BIN"/extract.erofs -T${usable_threads} -i "$DIRIN"/$image.img -o "$erofsdir" -x; then
 		echo ""
 		echo -e "${G}Output : $erofsdir/$image ${NC}"
-		rm -rf $DIRIN/$image.img
+		rm -rf "$DIRIN"/$image.img
 	else
 		echo -e "${R}Unpacking failed!${NC}"
 	fi
@@ -793,20 +790,20 @@ unpack_erofs() {
 
 unpack_f2fs(){
 	local image=$1
-	if [[ -d $f2fsdir/$image ]]; then
+	if [[ -d "$f2fsdir"/$image ]]; then
 		echo "Folder named $image in $f2fsdir exists, it will be deleted!"
 		echo "Move it somewhere first if its important"
 		echo "Press ENTER to confirm."
 		read
-		rm -rf $f2fsdir/$image $f2fsdir/config/${image}_* $f2fsdir/config/tmp/$image.img
+		rm -rf "$f2fsdir"/$image "$f2fsdir"/config/${image}_* "$f2fsdir"/config/tmp/$image.img
 	fi
-	mkdir -p $f2fsdir/config/tmp
+	mkdir -p "$f2fsdir"/config/tmp
 	echo ""
 	echo "Unpacking $image.img (F2FS)..."
-	if $BIN/extract.f2fs -o $f2fsdir $DIRIN/$image.img > /dev/null 2>&1; then
+	if "$BIN"/extract.f2fs -o "$f2fsdir" "$DIRIN"/$image.img > /dev/null 2>&1; then
 		echo ""
 		echo -e "${G}Output : $f2fsdir/$image ${NC}"
-		mv $DIRIN/$image.img $f2fsdir/config/tmp/$image.img
+		mv "$DIRIN"/$image.img "$f2fsdir"/config/tmp/$image.img
 	else
 		echo -e "${R}Unpacking failed!${NC}"
 	fi
@@ -815,14 +812,14 @@ unpack_f2fs(){
 repack_ext4_cmd() {
 	local partition=$1
 	local SIZE=$2
-	$BIN/gen_fs-config -t ${usable_threads} -p $ext4dir/$partition -c $ext4dir/config/$partition/${partition}_fs_config $3
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f ext4 -p $ext4dir/$partition -c $ext4dir/config/$partition/${partition}_file_contexts $3
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$ext4dir"/$partition -c "$ext4dir"/config/$partition/${partition}_fs_config $3
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f ext4 -p "$ext4dir"/$partition -c "$ext4dir"/config/$partition/${partition}_file_contexts $3
 
 	local mountpoint="$partition"
 	if [[ "$partition" =~ ^system(_[ab])?$ ]]; then
 		mountpoint=""
 	fi
-	$BIN/make_ext4fs -J -T -1 \
+	"$BIN"/make_ext4fs -J -T -1 \
 		-S "$ext4dir/config/$partition/${partition}_file_contexts" \
 		-C "$ext4dir/config/$partition/${partition}_fs_config" \
 		-l "$SIZE" \
@@ -841,13 +838,13 @@ repack_ext4_as_erofs_cmd() {
 		local other=""
 	fi
 
-	local context=$(head -n 1 $ext4dir/config/$partition/${partition}_file_contexts | awk '{print $2}') 
-	sed -i "/([/].*)? /d" $ext4dir/config/$partition/${partition}_file_contexts
-	sed -i "1i / $context\n/$partition $context\n/$partition/ $context" $ext4dir/config/$partition/${partition}_file_contexts
-	sed -i "1i / 0 0 0755\n${partition}/ 0 0 0755" $ext4dir/config/$partition/${partition}_fs_config
-	$BIN/gen_fs-config -t ${usable_threads} -p $ext4dir/$partition -c $ext4dir/config/$partition/${partition}_fs_config -q
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f erofs -p $ext4dir/$partition -c $ext4dir/config/$partition/${partition}_file_contexts -q
-	$BIN/mkfs.erofs${other} \
+	local context=$(head -n 1 "$ext4dir"/config/$partition/${partition}_file_contexts | awk '{print $2}') 
+	sed -i "/([/].*)? /d" "$ext4dir"/config/$partition/${partition}_file_contexts
+	sed -i "1i / $context\n/$partition $context\n/$partition/ $context" "$ext4dir"/config/$partition/${partition}_file_contexts
+	sed -i "1i / 0 0 0755\n${partition}/ 0 0 0755" "$ext4dir"/config/$partition/${partition}_fs_config
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$ext4dir"/$partition -c "$ext4dir"/config/$partition/${partition}_fs_config -q
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f erofs -p "$ext4dir"/$partition -c "$ext4dir"/config/$partition/${partition}_file_contexts -q
+	"$BIN"/mkfs.erofs${other} \
 	   -z${compression} \
 	   -T $(date +%s) \
 	   --workers=${usable_threads} \
@@ -865,21 +862,21 @@ repack_ext4_as_f2fs_cmd() {
 	if [[ "$partition" =~ ^system(_[ab])?$ ]]; then
 		mountpoint=""
 	fi
-	local context=$(head -n 1 $ext4dir/config/$partition/${partition}_file_contexts | awk '{print $2}') 
-	sed -i "/([/].*)? /d" $ext4dir/config/$partition/${partition}_file_contexts
-	sed -i "1i / $context\n/${partition}(/.*)? $context" $ext4dir/config/$partition/${partition}_file_contexts
-	sed -i "1i / 0 0 0755\n${partition}/ 0 0 0755" $ext4dir/config/$partition/${partition}_fs_config
-	$BIN/gen_fs-config -t ${usable_threads} -p $ext4dir/$partition -c $ext4dir/config/$partition/${partition}_fs_config -q
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f f2fs -p $ext4dir/$partition -c $ext4dir/config/$partition/${partition}_file_contexts -q
-	cp $BIN/f2fs_tmp $DIROUT/$partition.f2fs.img
-	truncate -s $SIZE $DIROUT/$partition.f2fs.img
-	$BIN/mkfs.f2fs $DIROUT/$partition.f2fs.img \
+	local context=$(head -n 1 "$ext4dir"/config/$partition/${partition}_file_contexts | awk '{print $2}') 
+	sed -i "/([/].*)? /d" "$ext4dir"/config/$partition/${partition}_file_contexts
+	sed -i "1i / $context\n/${partition}(/.*)? $context" "$ext4dir"/config/$partition/${partition}_file_contexts
+	sed -i "1i / 0 0 0755\n${partition}/ 0 0 0755" "$ext4dir"/config/$partition/${partition}_fs_config
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$ext4dir"/$partition -c "$ext4dir"/config/$partition/${partition}_fs_config -q
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f f2fs -p "$ext4dir"/$partition -c "$ext4dir"/config/$partition/${partition}_file_contexts -q
+	cp "$BIN"/f2fs_tmp "$DIROUT"/$partition.f2fs.img
+	truncate -s $SIZE "$DIROUT"/$partition.f2fs.img
+	"$BIN"/mkfs.f2fs "$DIROUT"/$partition.f2fs.img \
 		-O extra_attr \
 		-O inode_checksum \
 		-O sb_checksum \
 		-O compression -f
 
-	$BIN/sload.f2fs -f "$ext4dir/$partition" \
+	"$BIN"/sload.f2fs -f "$ext4dir/$partition" \
 		-C "$ext4dir/config/$partition/${partition}_fs_config" \
 		-s "$ext4dir/config/$partition/${partition}_file_contexts" \
 		-T $(date +%s) \
@@ -890,14 +887,14 @@ repack_ext4_as_f2fs_cmd() {
 repack_erofs_as_ext4_cmd() {
 	local partition=$1
 	local SIZE=$2
-	$BIN/gen_fs-config -t ${usable_threads} -p $erofsdir/$partition -c $erofsdir/config/${partition}_fs_config -q
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f ext4 -p $erofsdir/$partition -c $erofsdir/config/${partition}_file_contexts -q
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$erofsdir"/$partition -c "$erofsdir"/config/${partition}_fs_config -q
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f ext4 -p "$erofsdir"/$partition -c "$erofsdir"/config/${partition}_file_contexts -q
 
 	local mountpoint="$partition"
 	if [[ "$partition" =~ ^system(_[ab])?$ ]]; then
 		mountpoint=""
 	fi
-	$BIN/make_ext4fs -J -T -1 \
+	"$BIN"/make_ext4fs -J -T -1 \
 		-S "$erofsdir/config/${partition}_file_contexts" \
 		-C "$erofsdir/config/${partition}_fs_config" \
 		-l "$SIZE" \
@@ -909,13 +906,13 @@ repack_erofs_as_ext4_cmd() {
 repack_erofs_as_f2fs_cmd() {
 	local partition=$1
 	local SIZE=$(( ((54 * 1024 * 1024) + $(du -sb "$erofsdir/$partition" | awk '{print $1}') ) * 115 / 100 + 1))
-	sed -i "/[/]${partition}[/] /d" $erofsdir/config/${partition}_file_contexts
-	sed -i "s#/${partition} #/${partition}(/.*) #g" $erofsdir/config/${partition}_file_contexts
-	$BIN/gen_fs-config -t ${usable_threads} -p $erofsdir/$partition -c $erofsdir/config/${partition}_fs_config -q
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f f2fs -p $erofsdir/$partition -c $erofsdir/config/${partition}_file_contexts -q
-	cp $BIN/f2fs_tmp $DIROUT/$partition.f2fs.img
-	truncate -s $SIZE $DIROUT/$partition.f2fs.img
-	$BIN/mkfs.f2fs $DIROUT/$partition.f2fs.img \
+	sed -i "/[/]${partition}[/] /d" "$erofsdir"/config/${partition}_file_contexts
+	sed -i "s#/${partition} #/${partition}(/.*) #g" "$erofsdir"/config/${partition}_file_contexts
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$erofsdir"/$partition -c "$erofsdir"/config/${partition}_fs_config -q
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f f2fs -p "$erofsdir"/$partition -c "$erofsdir"/config/${partition}_file_contexts -q
+	cp "$BIN"/f2fs_tmp "$DIROUT"/$partition.f2fs.img
+	truncate -s $SIZE "$DIROUT"/$partition.f2fs.img
+	"$BIN"/mkfs.f2fs "$DIROUT"/$partition.f2fs.img \
 		-O extra_attr \
 		-O inode_checksum \
 		-O sb_checksum \
@@ -925,27 +922,27 @@ repack_erofs_as_f2fs_cmd() {
 	if [[ "$partition" =~ ^system(_[ab])?$ ]]; then
 		mountpoint=""
 	fi
-	if ! $BIN/sload.f2fs -f "$erofsdir/$partition" \
+	if ! "$BIN"/sload.f2fs -f "$erofsdir/$partition" \
 		-C "$erofsdir/config/${partition}_fs_config" \
 		-s "$erofsdir/config/${partition}_file_contexts" \
 		-T $(date +%s) \
 		-t "/$mountpoint" \
 		-c "$DIROUT/$partition.f2fs.img"; then
-		rm -rf $DIROUT/$partition.f2fs.img
+		rm -rf "$DIROUT"/$partition.f2fs.img
 	fi
 }
 
 repack_f2fs_as_ext4_cmd() {
 	local partition=$1
 	local SIZE=$2
-	$BIN/gen_fs-config -t ${usable_threads} -p $f2fsdir/$partition -c $f2fsdir/config/${partition}_fs_config -q
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f ext4 -p $f2fsdir/$partition -c $f2fsdir/config/${partition}_file_contexts -q
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$f2fsdir"/$partition -c "$f2fsdir"/config/${partition}_fs_config -q
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f ext4 -p "$f2fsdir"/$partition -c "$f2fsdir"/config/${partition}_file_contexts -q
 
 	local mountpoint="$partition"
 	if [[ "$partition" =~ ^system(_[ab])?$ ]]; then
 		mountpoint=""
 	fi
-	$BIN/make_ext4fs -J -T -1 \
+	"$BIN"/make_ext4fs -J -T -1 \
 		-S "$f2fsdir/config/${partition}_file_contexts" \
 		-C "$f2fsdir/config/${partition}_fs_config" \
 		-l "$SIZE" \
@@ -964,13 +961,13 @@ repack_f2fs_as_erofs_cmd() {
 		local other=""
 	fi
 
-	local context=$(head -n 1 $f2fsdir/config/${partition}_file_contexts | awk '{print $2}') 
-	sed -i "/([/].*)? /d" $f2fsdir/config/${partition}_file_contexts
-	sed -i "/[/] $context/d" $f2fsdir/config/${partition}_file_contexts
-	sed -i "1i / $context\n/$partition $context\n/$partition/ $context" $f2fsdir/config/${partition}_file_contexts
-	$BIN/gen_fs-config -t ${usable_threads} -p $f2fsdir/$partition -c $f2fsdir/config/${partition}_fs_config -q
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f erofs -p $f2fsdir/$partition -c $f2fsdir/config/${partition}_file_contexts -q
-	$BIN/mkfs.erofs${other} \
+	local context=$(head -n 1 "$f2fsdir"/config/${partition}_file_contexts | awk '{print $2}') 
+	sed -i "/([/].*)? /d" "$f2fsdir"/config/${partition}_file_contexts
+	sed -i "/[/] $context/d" "$f2fsdir"/config/${partition}_file_contexts
+	sed -i "1i / $context\n/$partition $context\n/$partition/ $context" "$f2fsdir"/config/${partition}_file_contexts
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$f2fsdir"/$partition -c "$f2fsdir"/config/${partition}_fs_config -q
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f erofs -p "$f2fsdir"/$partition -c "$f2fsdir"/config/${partition}_file_contexts -q
+	"$BIN"/mkfs.erofs${other} \
 	   -z${compression} \
 	   -T $(date +%s) \
 	   --workers=${usable_threads} \
@@ -990,9 +987,9 @@ repack_erofs_cmd() {
 		local other=""
 	fi
 	
-	$BIN/gen_fs-config -t ${usable_threads} -p $erofsdir/$partition -c $erofsdir/config/${partition}_fs_config $4
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f erofs -p $erofsdir/$partition -c $erofsdir/config/${partition}_file_contexts $4
-	$BIN/mkfs.erofs${other} \
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$erofsdir"/$partition -c "$erofsdir"/config/${partition}_fs_config $4
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f erofs -p "$erofsdir"/$partition -c "$erofsdir"/config/${partition}_file_contexts $4
+	"$BIN"/mkfs.erofs${other} \
 	   -z${compression} \
 	   -T $(date +%s) \
 	   --workers=${usable_threads} \
@@ -1005,10 +1002,10 @@ repack_erofs_cmd() {
 repack_f2fs_cmd() {
 	local partition=$1
 	local SIZE=$(( ((54 * 1024 * 1024) + $(du -sb "$f2fsdir/$partition" | awk '{print $1}') ) * 115 / 100 + 1))
-	$BIN/gen_fs-config -t ${usable_threads} -p $f2fsdir/$partition -c $f2fsdir/config/${partition}_fs_config $2
-	$BIN/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f f2fs -p $f2fsdir/$partition -c $f2fsdir/config/${partition}_file_contexts $2
-	truncate -s $SIZE $f2fsdir/config/tmp/$partition.img
-	$BIN/mkfs.f2fs $f2fsdir/config/tmp/$partition.img \
+	"$BIN"/gen_fs-config -t ${usable_threads} -p "$f2fsdir"/$partition -c "$f2fsdir"/config/${partition}_fs_config $2
+	"$BIN"/gen_file-contexts -t ${usable_threads} -a --vbin $vendor_odm_bin_fcontexts --sbin $other_bin_fcontexts -f f2fs -p "$f2fsdir"/$partition -c "$f2fsdir"/config/${partition}_file_contexts $2
+	truncate -s $SIZE "$f2fsdir"/config/tmp/$partition.img
+	"$BIN"/mkfs.f2fs "$f2fsdir"/config/tmp/$partition.img \
 		-O extra_attr \
 		-O inode_checksum \
 		-O sb_checksum \
@@ -1018,13 +1015,13 @@ repack_f2fs_cmd() {
 	if [[ "$partition" =~ ^system(_[ab])?$ ]]; then
 		mountpoint=""
 	fi
-	$BIN/sload.f2fs -f "$f2fsdir/$partition" \
+	"$BIN"/sload.f2fs -f "$f2fsdir/$partition" \
 		-C "$f2fsdir/config/${partition}_fs_config" \
 		-s "$f2fsdir/config/${partition}_file_contexts" \
 		-T $(date +%s) \
 		-t "/$mountpoint" \
 		-c "$f2fsdir/config/tmp/$partition.img"
-	cp $f2fsdir/config/tmp/$partition.img $DIROUT/$partition.f2fs.img
+	cp "$f2fsdir"/config/tmp/$partition.img "$DIROUT"/$partition.f2fs.img
 }
 
 unpack_ext4_erofs_f2fs_img() {
@@ -1033,13 +1030,13 @@ unpack_ext4_erofs_f2fs_img() {
 	echo " "
 	echo "choose which image you wanted to unpack"
 	echo " "
-	file_selector $DIRIN ".img" "Unpack all .img shown above"
+	file_selector "$DIRIN" ".img" "Unpack all .img shown above"
 	for image in $FILE; do
-	   if [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == ext4 ]]; then
+	   if [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == ext4 ]]; then
 	       unpack_ext4 $image
-	   elif [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == erofs ]]; then
+	   elif [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == erofs ]]; then
 	       unpack_erofs $image
-	   elif [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == f2fs ]]; then
+	   elif [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == f2fs ]]; then
 	       unpack_f2fs $image
 	   else
 	       echo ""
@@ -1054,19 +1051,19 @@ repack_ext4_img_foldersize() {
 	echo " "
 	echo "choose which partition you wanted to repack"
 	echo " "
-	extracted_partition_selector $ext4dir "Repack all images shown"
+	extracted_partition_selector "$ext4dir" "Repack all images shown"
 	for image in $FOLDER; do
-	   if [[ -d $ext4dir/$image ]]; then
+	   if [[ -d "$ext4dir"/$image ]]; then
 		echo ""
 		echo "- Repacking $image..."
 		echo ""
-		local foldersize=$(rootc du -s -B1 $ext4dir/$image | awk '{print $1}')
+		local foldersize=$(rootc du -s -B1 "$ext4dir"/$image | awk '{print $1}')
 		local SIZE=$(($foldersize + $foldersize * 1/10))
 		if (( $SIZE < 1474560 )); then
-		    local SIZE=`rootc du -sk $ext4dir/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
+		    local SIZE=`rootc du -sk "$ext4dir"/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
 		fi
 		if repack_ext4_cmd $image $SIZE; then
-		   resize_img $DIROUT/$image.ext4.img smallest
+		   resize_img "$DIROUT"/$image.ext4.img smallest
 		   echo ""
 		   echo -e "${G}Repack done..."
 		   echo -e "Output : $DIROUT/$image.ext4.img ${NC}"
@@ -1084,9 +1081,9 @@ repack_ext4_img_freespace() {
 	echo " "
 	echo "choose which partition you wanted to repack"
 	echo " "
-	extracted_partition_selector $ext4dir
+	extracted_partition_selector "$ext4dir"
 	local image=$FOLDER
-	if [[ -d $ext4dir/$image ]]; then
+	if [[ -d "$ext4dir"/$image ]]; then
 		echo " "
 		echo "Input $image free space in mb (megabytes) :"
 		read
@@ -1094,13 +1091,13 @@ repack_ext4_img_freespace() {
 		echo ""
 		echo "- Repacking $image..."
 		echo ""
-		local foldersize=$(rootc du -s -B1 $ext4dir/$image | awk '{print $1}')
+		local foldersize=$(rootc du -s -B1 "$ext4dir"/$image | awk '{print $1}')
 		local SIZE=$(($foldersize + $foldersize * 1/10))
 		if (( $SIZE < 1474560 )); then
-		    local SIZE=`rootc du -sk $ext4dir/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
+		    local SIZE=`rootc du -sk "$ext4dir"/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
 		fi
 		if repack_ext4_cmd $image $SIZE; then
-		   resize_img $DIROUT/$image.ext4.img freespace
+		   resize_img "$DIROUT"/$image.ext4.img freespace
 		   echo ""
 		   echo -e "${G}Repack done..."
 		   echo -e "Output : $DIROUT/$image.ext4.img ${NC}"
@@ -1117,15 +1114,15 @@ repack_ext4_img_samesize() {
 	echo " "
 	echo "choose which partition you wanted to repack"
 	echo " "
-	extracted_partition_selector $ext4dir "Repack all images shown"
+	extracted_partition_selector "$ext4dir" "Repack all images shown"
 	for image in $FOLDER; do
-	   if [[ -d $ext4dir/$image ]]; then
+	   if [[ -d "$ext4dir"/$image ]]; then
 		echo ""
 		echo "- Repacking $image..."
 		echo ""
-		local SIZE=$(cat $ext4dir/config/$image/${image}_size.txt)
+		local SIZE=$(cat "$ext4dir"/config/$image/${image}_size.txt)
 		if (( $SIZE < 1474560 )); then
-		    local SIZE=`rootc du -sk $ext4dir/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
+		    local SIZE=`rootc du -sk "$ext4dir"/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
 		fi
 		if repack_ext4_cmd $image $SIZE; then
 		   echo ""
@@ -1145,15 +1142,15 @@ repack_ext4_img_inputsize() {
 	echo " "
 	echo "choose which partition you wanted to repack"
 	echo " "
-	extracted_partition_selector $ext4dir
+	extracted_partition_selector "$ext4dir"
 	local image=$FOLDER
-	if [[ -d $ext4dir/$image ]]; then
+	if [[ -d "$ext4dir"/$image ]]; then
 		echo " "
 		echo "Input partition size in bytes :"
 		read
 		local SIZE=$REPLY
 		if (( $SIZE < 1474560 )); then
-		    local SIZE=`rootc du -sk $ext4dir/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
+		    local SIZE=`rootc du -sk "$ext4dir"/$image | awk '{$1*=1024;$1=int($1*8);printf $1}'`
 		fi
 		echo ""
 		echo "- Repacking $image..."
@@ -1175,9 +1172,9 @@ repack_erofs() {
 	echo " "
 	echo "choose which partition you wanted to repack"
 	echo " "
-	extracted_partition_selector $erofsdir
+	extracted_partition_selector "$erofsdir"
 	local image=$FOLDER
-	if [[ -d $erofsdir/$image ]]; then
+	if [[ -d "$erofsdir"/$image ]]; then
 		while true; do
 			read -p "Compiling erofs image for old kernel? (Y/N)" yn
 			case $yn in
@@ -1245,9 +1242,9 @@ repack_f2fs() {
 	echo " "
 	echo "choose which partition you wanted to repack"
 	echo " "
-	extracted_partition_selector $f2fsdir
+	extracted_partition_selector "$f2fsdir"
 	local image=$FOLDER
-	if [[ -d $f2fsdir/$image ]]; then
+	if [[ -d "$f2fsdir"/$image ]]; then
 		echo " "
 		echo "- Repacking $image..."
 		echo ""
@@ -1268,13 +1265,13 @@ convert_ext4_erofs_s() {
 	echo " "
 	echo "choose which image you wanted to convert to erofs"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	for image in $FILE; do
-	   if [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == ext4 ]]; then
+	   if [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == ext4 ]]; then
 	      convert_ext4_erofs
 	   else
 	      echo ""
-	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE $DIRIN/$image.img), aborting... ${NC}"
+	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img), aborting... ${NC}"
 	   fi
 	done
 	restart_tool
@@ -1286,13 +1283,13 @@ convert_ext4_f2fs_s() {
 	echo " "
 	echo "choose which image you wanted to convert to f2fs"
 	echo " "
-	file_selector $DIRIN ".img" "Convert all image shown above to f2fs"
+	file_selector "$DIRIN" ".img" "Convert all image shown above to f2fs"
 	for image in $FILE; do
-	   if [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == ext4 ]]; then
+	   if [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == ext4 ]]; then
 	      convert_ext4_f2fs
 	   else
 	      echo ""
-	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE $DIRIN/$image.img), aborting... ${NC}"
+	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img), aborting... ${NC}"
 	   fi
 	done
 	restart_tool
@@ -1305,13 +1302,13 @@ convert_erofs_ext4_s() {
 	echo " "
 	echo "choose which image you wanted to convert to ext4"
 	echo " "
-	file_selector $DIRIN ".img" "Convert all image shown above to ext4"
+	file_selector "$DIRIN" ".img" "Convert all image shown above to ext4"
 	for image in $FILE; do
-	   if [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == erofs ]]; then
+	   if [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == erofs ]]; then
 	      convert_erofs_ext4
 	   else
 	      echo ""
-	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE $DIRIN/$image.img), aborting... ${NC}"
+	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img), aborting... ${NC}"
 	   fi
 	done
 	restart_tool
@@ -1323,13 +1320,13 @@ convert_erofs_f2fs_s() {
 	echo " "
 	echo "choose which image you wanted to convert to f2fs"
 	echo " "
-	file_selector $DIRIN ".img" "Convert all image shown above to f2fs"
+	file_selector "$DIRIN" ".img" "Convert all image shown above to f2fs"
 	for image in $FILE; do
-	   if [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == erofs ]]; then
+	   if [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == erofs ]]; then
 	      convert_erofs_f2fs
 	   else
 	      echo ""
-	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE $DIRIN/$image.img), aborting... ${NC}"
+	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img), aborting... ${NC}"
 	   fi
 	done
 	restart_tool
@@ -1341,13 +1338,13 @@ convert_f2fs_ext4_s() {
 	echo " "
 	echo "choose which image you wanted to convert to ext4"
 	echo " "
-	file_selector $DIRIN ".img" "Convert all image shown above to ext4"
+	file_selector "$DIRIN" ".img" "Convert all image shown above to ext4"
 	for image in $FILE; do
-	   if [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == f2fs ]]; then
+	   if [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == f2fs ]]; then
 	      convert_f2fs_ext4
 	   else
 	      echo ""
-	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE $DIRIN/$image.img), aborting... ${NC}"
+	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img), aborting... ${NC}"
 	   fi
 	done
 	restart_tool
@@ -1359,13 +1356,13 @@ convert_f2fs_erofs_s() {
 	echo " "
 	echo "choose which image you wanted to convert to erofs"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	for image in $FILE; do
-	   if [[ $(rootc blkid -o value -s TYPE $DIRIN/$image.img) == f2fs ]]; then
+	   if [[ $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img) == f2fs ]]; then
 	      convert_f2fs_erofs
 	   else
 	      echo ""
-	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE $DIRIN/$image.img), aborting... ${NC}"
+	      echo -e "${R}$image.img fs type is $(rootc blkid -o value -s TYPE "$DIRIN"/$image.img), aborting... ${NC}"
 	   fi
 	done
 	restart_tool
@@ -1377,15 +1374,17 @@ sparsechunk_comp() {
 	echo " "
 	echo "choose which image you wanted to convert into sparsechunk"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	echo ""
-	echo "Input output file name/pattern (default is "${FILE}.img_sparsechunk" if you leave this empty):"
+	echo "Input output file name/pattern for sparsechunk"
+	echo "Leave it empty if you want the default ${imgname}.img_sparsechunk"
 	read
 	local outpattern=$REPLY
 	if [[ $outpattern == "" ]] || [[ $outpattern == " " ]]; then
 		local outpattern=${FILE}.img_sparsechunk
 	fi
-	echo "Input chunk size in MiB (default is 512 if you leave this empty):"
+	echo "Input chunk size in MiB"
+	echo "Leave it empty if you want the default (512)"
 	read
 	local chunksize=$REPLY
 	if [[ $chunksize == "" ]]; then
@@ -1393,8 +1392,8 @@ sparsechunk_comp() {
 	fi
 	echo ""
 	for image in $FILE; do
-	   if python3 $PYSCRIPTS/img2simg.py $DIRIN/$image.img -S $chunksize -o $DIROUT/$outpattern; then
-	    	rm -rf $DIRIN/$image.img
+	   if python3 "$PYSCRIPTS"/img2simg.py "$DIRIN"/$image.img -S $chunksize -o "$DIROUT"/$outpattern; then
+	    	rm -rf "$DIRIN"/$image.img
 			echo ""
 			echo -e "${G}Done! Output : $DIROUT/$outpattern.* ${NC}"
 	   else
@@ -1418,11 +1417,11 @@ sparsechunk_decomp() {
 	read
 	local outname=$REPLY
 	
-	if [[ -f $DIRIN/$SPARSECHUNK.0 ]]; then
+	if [[ -f "$DIRIN"/$SPARSECHUNK.0 ]]; then
 	   echo ""
 	   echo "Converting sparsechunk into raw image"
-	   if simg2img $DIRIN/$SPARSECHUNK.* $DIROUT/$outname.img; then
-	       rm -rf $DIRIN/$SPARSECHUNK.*
+	   if simg2img "$DIRIN"/$SPARSECHUNK.* "$DIROUT"/$outname.img; then
+	       rm -rf "$DIRIN"/$SPARSECHUNK.*
 		   echo ""
 	       echo -e "${G}Done! Output : $DIROUT/$outname.img ${NC}"
 	   else
@@ -1436,18 +1435,18 @@ sparsechunk_decomp() {
 
 merge_oplus() {
 	clear
-	if [[ -f $DIRIN/system_file_contexts ]] && [[ -f $DIRIN/system_fs_config ]]; then
+	if [[ -f "$DIRIN"/system_file_contexts ]] && [[ -f "$DIRIN"/system_fs_config ]]; then
 		merge() {
-			if [[ -f $DIRIN/${partition}_file_contexts ]] && [[ -f $DIRIN/${partition}_fs_config ]]; then
+			if [[ -f "$DIRIN"/${partition}_file_contexts ]] && [[ -f "$DIRIN"/${partition}_fs_config ]]; then
 				echo ""
 				echo "Merging $partition fs config & file contexts to system"
 				echo ""
-				gawk -i inplace 'NR>1' $DIRIN/${partition}_file_contexts
+				gawk -i inplace 'NR>1' "$DIRIN"/${partition}_file_contexts
 
-				patch_merge_fsconf_contexts $partition $DIRIN/${partition}_fs_config $DIRIN/${partition}_file_contexts
+				patch_merge_fsconf_contexts $partition "$DIRIN"/${partition}_fs_config "$DIRIN"/${partition}_file_contexts
 
-				cat $DIRIN/${partition}_file_contexts >> $DIRIN/system_file_contexts
-				cat $DIRIN/${partition}_fs_config >> $DIRIN/system_fs_config
+				cat "$DIRIN"/${partition}_file_contexts >> "$DIRIN"/system_file_contexts
+				cat "$DIRIN"/${partition}_fs_config >> "$DIRIN"/system_fs_config
 			else
 				echo ""
 				echo -e "${R}There's no $partition file contexts and/or fs config supplied ${NC}"
@@ -1460,9 +1459,9 @@ merge_oplus() {
 			merge
 	   	done
 
-	   	rm -rf $DIRIN/my_*
-	  	mv $DIRIN/system_file_contexts $DIROUT/
-	   	mv $DIRIN/system_fs_config $DIROUT/
+	   	rm -rf "$DIRIN"/my_*
+	  	mv "$DIRIN"/system_file_contexts "$DIROUT"/
+	   	mv "$DIRIN"/system_fs_config "$DIROUT"/
 			
 		echo -e "${G}merged all fs context and config.. Output : $DIROUT ${NC}"
 
@@ -1473,23 +1472,23 @@ merge_oplus() {
 
 merge_non_dynamic() {
 	clear
-	if [[ -f $DIRIN/system_file_contexts ]] && [[ -f $DIRIN/system_fs_config ]] && [[ -f $DIRIN/system_ext_file_contexts ]] && [[ -f $DIRIN/system_ext_fs_config ]] && [[ -f $DIRIN/product_file_contexts ]] && [[ -f $DIRIN/product_fs_config ]]; then
-		gawk -i inplace 'NR>1' $DIRIN/system_ext_file_contexts
-		gawk -i inplace 'NR>1' $DIRIN/product_file_contexts
+	if [[ -f "$DIRIN"/system_file_contexts ]] && [[ -f "$DIRIN"/system_fs_config ]] && [[ -f "$DIRIN"/system_ext_file_contexts ]] && [[ -f "$DIRIN"/system_ext_fs_config ]] && [[ -f "$DIRIN"/product_file_contexts ]] && [[ -f "$DIRIN"/product_fs_config ]]; then
+		gawk -i inplace 'NR>1' "$DIRIN"/system_ext_file_contexts
+		gawk -i inplace 'NR>1' "$DIRIN"/product_file_contexts
 			
-		patch_merge_fsconf_contexts system_ext $DIRIN/system_ext_fs_config $DIRIN/system_ext_file_contexts
-		patch_merge_fsconf_contexts product $DIRIN/product_fs_config $DIRIN/product_file_contexts
+		patch_merge_fsconf_contexts system_ext "$DIRIN"/system_ext_fs_config "$DIRIN"/system_ext_file_contexts
+		patch_merge_fsconf_contexts product "$DIRIN"/product_fs_config "$DIRIN"/product_file_contexts
 
-		cat $DIRIN/system_ext_file_contexts >> $DIRIN/system_file_contexts
-		cat $DIRIN/system_ext_fs_config >> $DIRIN/system_fs_config
+		cat "$DIRIN"/system_ext_file_contexts >> "$DIRIN"/system_file_contexts
+		cat "$DIRIN"/system_ext_fs_config >> "$DIRIN"/system_fs_config
 
-		cat $DIRIN/product_file_contexts >> $DIRIN/system_file_contexts
-		cat $DIRIN/product_fs_config >> $DIRIN/system_fs_config
+		cat "$DIRIN"/product_file_contexts >> "$DIRIN"/system_file_contexts
+		cat "$DIRIN"/product_fs_config >> "$DIRIN"/system_fs_config
 
-		rm -rf $DIRIN/product*
-		rm -rf $DIRIN/system_ext*
-		mv $DIRIN/system_file_contexts $DIROUT/
-		mv $DIRIN/system_fs_config $DIROUT/
+		rm -rf "$DIRIN"/product*
+		rm -rf "$DIRIN"/system_ext*
+		mv "$DIRIN"/system_file_contexts "$DIROUT"/
+		mv "$DIRIN"/system_fs_config "$DIROUT"/
 	else
 		echo -e "${R}Error: you probably missed some important partitions fs conf and context... ${NC}"
 	fi
@@ -1498,19 +1497,19 @@ merge_non_dynamic() {
 mount_imgs() {
 	local OPTIONS=$1
 	clear
-	local images=$(ls -l $PRJDIR | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
+	local images=$(ls -l "$PRJDIR" | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
 	for partition in $images; do
-		mkdir -p $PRJDIR/$partition
-		rootc mount -t auto -o $OPTIONS $PRJDIR/${partition}.img $PRJDIR/$partition > /dev/null 2>&1
+		mkdir -p "$PRJDIR"/$partition
+		rootc mount -t auto -o $OPTIONS "$PRJDIR"/${partition}.img "$PRJDIR"/$partition > /dev/null 2>&1
 		give_perm $partition
 	done
 }
 
 mount_resize() {
 	clear
-	local images=$(ls -l $PRJDIR | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
+	local images=$(ls -l "$PRJDIR" | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
 	resize_img_to_edit(){
-		local getsize=$(ls -nl $PRJDIR/${valset}.img | awk '{print $5}')
+		local getsize=$(ls -nl "$PRJDIR"/${valset}.img | awk '{print $5}')
 		local readmb=$(($getsize / 100000000))
 		local readgiga=$(($getsize / 1000000000))
 		local cval=$(($readmb - $readgiga))
@@ -1520,10 +1519,10 @@ mount_resize() {
 			local vplus=1;
 		fi
 		local sizeimg=$(($readgiga + $vplus))G
-		rootc fallocate -l $sizeimg $PRJDIR/${valset}.img
-		rootc e2fsck -yf $PRJDIR/${valset}.img
-		rootc resize2fs $PRJDIR/${valset}.img $sizeimg
-		rootc e2fsck -yf $PRJDIR/${valset}.img
+		rootc fallocate -l $sizeimg "$PRJDIR"/${valset}.img
+		rootc e2fsck -yf "$PRJDIR"/${valset}.img
+		rootc resize2fs "$PRJDIR"/${valset}.img $sizeimg
+		rootc e2fsck -yf "$PRJDIR"/${valset}.img
 	}
 
 	echo " "
@@ -1536,29 +1535,29 @@ mount_resize() {
 	echo " "
 	echo "Mounting partitions..."
 	for partition in $images; do
-		mkdir -p $PRJDIR/$partition
-		rootc mount -t ext4 -o loop $PRJDIR/${partition}.img $PRJDIR/$partition > /dev/null 2>&1
+		mkdir -p "$PRJDIR"/$partition
+		rootc mount -t ext4 -o loop "$PRJDIR"/${partition}.img "$PRJDIR"/$partition > /dev/null 2>&1
 		give_perm $partition
 	done
 }
 
 umount_resize_freespace() {
 	clear
-	local images=$(ls -l $PRJDIR | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
+	local images=$(ls -l "$PRJDIR" | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
 	resize_to_build(){
-		rootc e2fsck -yf $PRJDIR/${valset}.img > /dev/null 2>&1
-		rootc resize2fs -M $PRJDIR/${valset}.img > /dev/null 2>&1
-		rootc e2fsck -yf $PRJDIR/${valset}.img > /dev/null 2>&1
+		rootc e2fsck -yf "$PRJDIR"/${valset}.img > /dev/null 2>&1
+		rootc resize2fs -M "$PRJDIR"/${valset}.img > /dev/null 2>&1
+		rootc e2fsck -yf "$PRJDIR"/${valset}.img > /dev/null 2>&1
 				
-		vsizenow=$(ls -nl $PRJDIR/${valset}.img | awk '{print $5}')
+		vsizenow=$(ls -nl "$PRJDIR"/${valset}.img | awk '{print $5}')
 		sizeimg=$((($vsizenow + ${FREESPACE}000000)/1000))K
-		rootc resize2fs $PRJDIR/${valset}.img $sizeimg > /dev/null 2>&1
-		rootc e2fsck -yf $PRJDIR/${valset}.img > /dev/null 2>&1
+		rootc resize2fs "$PRJDIR"/${valset}.img $sizeimg > /dev/null 2>&1
+		rootc e2fsck -yf "$PRJDIR"/${valset}.img > /dev/null 2>&1
 	}
 
 	echo " "
 	echo "Input partition that you want to unmount :"
-	file_selector $PRJDIR ".img"
+	file_selector "$PRJDIR" ".img"
 	local PARTITION=$(echo $FILE | sed 's/\.img$//')
 		
 	echo " "
@@ -1570,8 +1569,8 @@ umount_resize_freespace() {
 	echo "Unmounting $PARTITION..."
 	echo " "
 	restore_perm $PARTITION > /dev/null 2>&1
-	rootc umount $PRJDIR/$PARTITION > /dev/null 2>&1
-	rm -rf $PRJDIR/$PARTITION
+	rootc umount "$PRJDIR"/$PARTITION > /dev/null 2>&1
+	rm -rf "$PRJDIR"/$PARTITION
 
 	echo "Resizing $PARTITION..."
 	echo " "
@@ -1581,19 +1580,19 @@ umount_resize_freespace() {
 
 umount_resize() {
 	clear
-	local images=$(ls -l $PRJDIR | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
+	local images=$(ls -l "$PRJDIR" | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
 	resize_to_build(){
-		rootc e2fsck -yf $PRJDIR/${valset}.img
-		rootc resize2fs -M $PRJDIR/${valset}.img
-		rootc e2fsck -yf $PRJDIR/${valset}.img
+		rootc e2fsck -yf "$PRJDIR"/${valset}.img
+		rootc resize2fs -M "$PRJDIR"/${valset}.img
+		rootc e2fsck -yf "$PRJDIR"/${valset}.img
 	}
 	echo " "
 	echo "Unmounting partitions..."
 	echo " "
 	for partition in $images; do
 	   restore_perm $partition > /dev/null 2>&1
-	   rootc umount $PRJDIR/$partition > /dev/null 2>&1
-	   rm -rf $PRJDIR/$partition
+	   rootc umount "$PRJDIR"/$partition > /dev/null 2>&1
+	   rm -rf "$PRJDIR"/$partition
 	done
 
 	echo "Resizing partitions..."
@@ -1609,11 +1608,11 @@ umount_normal() {
 	echo " "
 	echo "Unmounting partitions..."
 	echo " "
-	local images=$(ls -l $PRJDIR | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
+	local images=$(ls -l "$PRJDIR" | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//')
 	for partition in $images; do
 	   restore_perm $partition > /dev/null 2>&1
- 	   rootc umount $PRJDIR/$partition > /dev/null 2>&1
- 	   rm -rf $PRJDIR/$partition
+ 	   rootc umount "$PRJDIR"/$partition > /dev/null 2>&1
+ 	   rm -rf "$PRJDIR"/$partition
 	done
 }
 
@@ -1621,14 +1620,14 @@ payload_all() {
 	clear
 	banner
 	echo " "
-	if [ -f $DIRIN/payload.bin ]; then
+	if [ -f "$DIRIN"/payload.bin ]; then
 		clear
-		$BIN/payload $DIRIN/payload.bin -c ${usable_threads} -o $DIROUT
+		"$BIN"/payload "$DIRIN"/payload.bin -c ${usable_threads} -o "$DIROUT"
 
 		echo " "
 		echo "cleaning..."
 
-		rm -rf $DIRIN/payload.bin
+		rm -rf "$DIRIN"/payload.bin
 
 		echo " "
 		echo -e "Done! Output : $DIROUT ${NC}"
@@ -1642,9 +1641,9 @@ payload_s_part() {
 	clear
 	banner
 	echo ""
-	if [ -f $DIRIN/payload.bin ]; then
+	if [ -f "$DIRIN"/payload.bin ]; then
 		echo "Choose which partition you want to extract :"
-		$BIN/payload -l $DIRIN/payload.bin | grep '(' | awk '{print $1}' | awk '{print NR ".", $0}'
+		"$BIN"/payload -l "$DIRIN"/payload.bin | grep '(' | awk '{print $1}' | awk '{print NR ".", $0}'
 		echo "m. Extract more than one partition"
 		echo "x. Back to main menu"
 		read
@@ -1656,7 +1655,7 @@ payload_s_part() {
 			banner
 			echo ""
 			echo "Input partitions you want to extract :"
-			$BIN/payload -l $DIRIN/payload.bin | grep '(' | awk '{print $1}'
+			"$BIN"/payload -l "$DIRIN"/payload.bin | grep '(' | awk '{print $1}'
 			echo ""
 			echo 'For example: vendor odm system (no commas, no anything.. like the list above, just separate it with space)'
 			read
@@ -1666,7 +1665,7 @@ payload_s_part() {
 			for partition in $selected_partitions; do
 				echo ""
 				echo "Extracting $partition from payload.bin"
-				if $BIN/payload $DIRIN/payload.bin -c ${usable_threads} -p $partition -o $DIROUT -q; then
+				if "$BIN"/payload "$DIRIN"/payload.bin -c ${usable_threads} -p $partition -o "$DIROUT" -q; then
 					echo -e "${G}Success! Output : $DIROUT/$partition.img ${NC}"
 				else
 					echo -e "${R}$partition extraction failed! ${NC}"
@@ -1678,9 +1677,9 @@ payload_s_part() {
 			clear
 			banner
 			echo ""
-			partition=$($BIN/payload -l $DIRIN/payload.bin | grep '(' | awk '{print $1}' | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
+			partition=$("$BIN"/payload -l "$DIRIN"/payload.bin | grep '(' | awk '{print $1}' | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
 			echo "Extracting $partition from payload.bin"
-			if $BIN/payload $DIRIN/payload.bin -c ${usable_threads} -p $partition -o $DIROUT -q; then
+			if "$BIN"/payload "$DIRIN"/payload.bin -c ${usable_threads} -p $partition -o "$DIROUT" -q; then
 				echo -e "${G}Success! Output : $DIROUT/$partition.img ${NC}"
 			else
 				echo -e "${R}$partition extraction failed!"
@@ -1693,7 +1692,7 @@ payload_s_part() {
 
 payload_compile() {
 	clear
-	if [[ $(getvalue ACTIVE_SLOT $DIRSCRIPTS/dynamic_partitions.conf) == "" ]]; then
+	if [[ $(getvalue ACTIVE_SLOT "$DIRSCRIPTS"/dynamic_partitions.conf) == "" ]]; then
 		echo "A only partition scheme is not supported as of now..."
 		restart_tool
 	fi
@@ -1711,72 +1710,72 @@ payload_compile() {
 		esac
 	done
 
-	mkdir -p $BIN/payloadRepackTool/IMAGES \
-		$BIN/payloadRepackTool/META \
-		$BIN/payloadRepackTool/output
+	mkdir -p "$BIN"/payloadRepackTool/IMAGES \
+		"$BIN"/payloadRepackTool/META \
+		"$BIN"/payloadRepackTool/output
 
-	local firmwareimages=$(cat $DIRSCRIPTS/common_firmware_images)
+	local firmwareimages=$(cat "$DIRSCRIPTS"/common_firmware_images)
 
 	echo ""
 	echo "Collecting required files and values from files provided..."
 
-	mv $DIRIN/*.img $BIN/payloadRepackTool/IMAGES/
+	mv "$DIRIN"/*.img "$BIN"/payloadRepackTool/IMAGES/
 
-	local dp_part=$(find $BIN/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | sed 's#.*/##' | grep -v -x -f <(echo "$firmwareimages") | sed 's/.img//g' | tr '\n' ' ')
+	local dp_part=$(find "$BIN"/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | sed 's#.*/##' | grep -v -x -f <(echo "$firmwareimages") | sed 's/.img//g' | tr '\n' ' ')
 
-	local partlist=$(find $BIN/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | sed 's#.*/##' | grep -v -x -f <(echo "$firmwareimages") | tr '\n' ' ')
+	local partlist=$(find "$BIN"/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | sed 's#.*/##' | grep -v -x -f <(echo "$firmwareimages") | tr '\n' ' ')
 	for partition in $(echo $partlist); do                        
-		mkdir -p $BIN/payloadRepackTool/IMAGES/${partition}_mnt
-		rootc mount -t auto -o loop $BIN/payloadRepackTool/IMAGES/$partition $BIN/payloadRepackTool/IMAGES/${partition}_mnt
+		mkdir -p "$BIN"/payloadRepackTool/IMAGES/${partition}_mnt
+		rootc mount -t auto -o loop "$BIN"/payloadRepackTool/IMAGES/$partition "$BIN"/payloadRepackTool/IMAGES/${partition}_mnt
 	done
 	for part in $(echo $dp_part); do
-		if [[ $(rootc find $BIN/payloadRepackTool/IMAGES/ -type f -name "checkpoint_gc" | grep "${part}.img_mnt") != "" ]]; then
+		if [[ $(rootc find "$BIN"/payloadRepackTool/IMAGES/ -type f -name "checkpoint_gc" | grep "${part}.img_mnt") != "" ]]; then
 			echo "Found checkpoint_gc at $part"
 			local postinstall_partition=$part
 			break
 		fi
 	done
 	for partition in $(echo $partlist); do
-		rootc umount $BIN/payloadRepackTool/IMAGES/${partition}_mnt
-		rm -rf $BIN/payloadRepackTool/IMAGES/${partition}_mnt
+		rootc umount "$BIN"/payloadRepackTool/IMAGES/${partition}_mnt
+		rm -rf "$BIN"/payloadRepackTool/IMAGES/${partition}_mnt
 	done
 
 	echo ""
 	echo "Reading configurations from $DIRSCRIPTS/dynamic_partitions.conf..."
-	local ACTIVESLOT=$(getvalue ACTIVE_SLOT $DIRSCRIPTS/dynamic_partitions.conf)
-	local SUPERSIZE=$(getvalue SUPER_SIZE $DIRSCRIPTS/dynamic_partitions.conf)
-	local GROUPTABLESIZE=$(getvalue GROUP_TABLE_SIZE $DIRSCRIPTS/dynamic_partitions.conf)
-	local GROUPTABLE=$(getvalue GROUP_TABLE $DIRSCRIPTS/dynamic_partitions.conf)
+	local ACTIVESLOT=$(getvalue ACTIVE_SLOT "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local SUPERSIZE=$(getvalue SUPER_SIZE "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local GROUPTABLESIZE=$(getvalue GROUP_TABLE_SIZE "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local GROUPTABLE=$(getvalue GROUP_TABLE "$DIRSCRIPTS"/dynamic_partitions.conf)
 
 	echo ""
 	echo "Generating dynamic_partition_info from configurations"
-	echo "virtual_ab=true" > $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "super_partition_size=${SUPERSIZE}" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "super_${GROUPTABLE}_group_size=${GROUPTABLESIZE}" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "super_partition_groups=${GROUPTABLE}" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "super_${GROUPTABLE}_partition_list=${dp_part}" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "#virtual_ab_compression=false" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "#virtual_ab_compression_method=gz" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "#virtual_ab_cow_version=2" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "#virtual_ab_compression_factor=4096" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "virtual_ab=true" > "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "super_partition_size=${SUPERSIZE}" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "super_${GROUPTABLE}_group_size=${GROUPTABLESIZE}" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "super_partition_groups=${GROUPTABLE}" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "super_${GROUPTABLE}_partition_list=${dp_part}" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "#virtual_ab_compression=false" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "#virtual_ab_compression_method=gz" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "#virtual_ab_cow_version=2" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "#virtual_ab_compression_factor=4096" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
 
 	echo ""
 	echo "Generating postinstall_config"
-	echo "RUN_POSTINSTALL_${postinstall_partition}=true" > $BIN/payloadRepackTool/META/postinstall_config.txt
-	echo "POSTINSTALL_PATH_${postinstall_partition}=bin/checkpoint_gc" >> $BIN/payloadRepackTool/META/postinstall_config.txt
-	echo "FILESYSTEM_TYPE_${postinstall_partition}=$(rootc blkid -o value -s TYPE $BIN/payloadRepackTool/IMAGES/${postinstall_partition}.img)" >> $BIN/payloadRepackTool/META/postinstall_config.txt
-	echo "#POSTINSTALL_OPTIONAL_${postinstall_partition}=true" >> $BIN/payloadRepackTool/META/postinstall_config.txt
+	echo "RUN_POSTINSTALL_${postinstall_partition}=true" > "$BIN"/payloadRepackTool/META/postinstall_config.txt
+	echo "POSTINSTALL_PATH_${postinstall_partition}=bin/checkpoint_gc" >> "$BIN"/payloadRepackTool/META/postinstall_config.txt
+	echo "FILESYSTEM_TYPE_${postinstall_partition}=$(rootc blkid -o value -s TYPE "$BIN"/payloadRepackTool/IMAGES/${postinstall_partition}.img)" >> "$BIN"/payloadRepackTool/META/postinstall_config.txt
+	echo "#POSTINSTALL_OPTIONAL_${postinstall_partition}=true" >> "$BIN"/payloadRepackTool/META/postinstall_config.txt
 
 	echo ""
 	echo "Building payload.bin"
-	$BIN/payloadRepackTool/payloadRepackTool -p dpart
-	if [[ -f $BIN/payloadRepackTool/output/payload.bin ]] && [[ -f $BIN/payloadRepackTool/output/payload_properties.txt ]]; then
-		mv $BIN/payloadRepackTool/output/payload.bin $DIROUT/payload.bin
-		mv $BIN/payloadRepackTool/output/payload_properties.txt $DIROUT/payload_properties.txt
+	"$BIN"/payloadRepackTool/payloadRepackTool -p dpart
+	if [[ -f "$BIN"/payloadRepackTool/output/payload.bin ]] && [[ -f "$BIN"/payloadRepackTool/output/payload_properties.txt ]]; then
+		mv "$BIN"/payloadRepackTool/output/payload.bin "$DIROUT"/payload.bin
+		mv "$BIN"/payloadRepackTool/output/payload_properties.txt "$DIROUT"/payload_properties.txt
 		echo ""
 		echo "Cleaning..."
-		rm -rf $BIN/payloadRepackTool/IMAGES $BIN/payloadRepackTool/output $BIN/payloadRepackTool/META
+		rm -rf "$BIN"/payloadRepackTool/IMAGES "$BIN"/payloadRepackTool/output "$BIN"/payloadRepackTool/META
 		echo ""
 		echo -e "${G}payload.bin build completed successfully! "
 		echo "Output:"
@@ -1785,22 +1784,22 @@ payload_compile() {
 		echo -e "${NC}"
 	else
 		echo ""
-		mv $BIN/payloadRepackTool/IMAGES/*.img $DIRIN/
-		rm -rf $BIN/payloadRepackTool/output $BIN/payloadRepackTool/META $BIN/payloadRepackTool/IMAGES
+		mv "$BIN"/payloadRepackTool/IMAGES/*.img "$DIRIN"/
+		rm -rf "$BIN"/payloadRepackTool/output "$BIN"/payloadRepackTool/META "$BIN"/payloadRepackTool/IMAGES
 		echo -e "${R}payload.bin build failed! ${NC}"
 	fi
 }
 
 payload_compile_ota() {
 	clear
-	if [[ $(getvalue ACTIVE_SLOT $DIRSCRIPTS/dynamic_partitions.conf) == "" ]]; then
+	if [[ $(getvalue ACTIVE_SLOT "$DIRSCRIPTS"/dynamic_partitions.conf) == "" ]]; then
 		echo "A only partition scheme is not supported as of now..."
 		restart_tool
 	fi
-	if [[ ! -d $BIN/payloadRepackTool/venv ]]; then
+	if [[ ! -d "$BIN"/payloadRepackTool/venv ]]; then
 		echo "No Python venv detected on payload repack tool!"
 		echo "Setting up a python venv for payload.bin ota compiling"
-		$BIN/payloadRepackTool/payloadRepackTool -s
+		"$BIN"/payloadRepackTool/payloadRepackTool -s
 		clear
 	fi
 	while true; do
@@ -1817,12 +1816,12 @@ payload_compile_ota() {
 		esac
 	done
 
-	mkdir -p $BIN/payloadRepackTool/IMAGES \
-		$BIN/payloadRepackTool/META \
-		$BIN/payloadRepackTool/SYSTEM \
-		$BIN/payloadRepackTool/output
+	mkdir -p "$BIN"/payloadRepackTool/IMAGES \
+		"$BIN"/payloadRepackTool/META \
+		"$BIN"/payloadRepackTool/SYSTEM \
+		"$BIN"/payloadRepackTool/output
 
-	local firmwareimages=$(cat $DIRSCRIPTS/common_firmware_images)
+	local firmwareimages=$(cat "$DIRSCRIPTS"/common_firmware_images)
 
 	echo ""
 	echo "Input your supported devices codename (if more than one, separate it with a comma. like this: alioth,aliothin)"
@@ -1832,106 +1831,106 @@ payload_compile_ota() {
 	echo ""
 	echo "Collecting required files and values from files provided..."
 
-	mv $DIRIN/*.img $BIN/payloadRepackTool/IMAGES/
+	mv "$DIRIN"/*.img "$BIN"/payloadRepackTool/IMAGES/
 
-	local dp_part=$(find $BIN/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | sed 's#.*/##' | grep -v -x -f <(echo "$firmwareimages") | sed 's/.img//g' | tr '\n' ' ')
-	local ab_part=$(find $BIN/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | grep -v -x -f <(echo "$firmwareimages") | sed 's#.*/##; s/.img//g')
+	local dp_part=$(find "$BIN"/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | sed 's#.*/##' | grep -v -x -f <(echo "$firmwareimages") | sed 's/.img//g' | tr '\n' ' ')
+	local ab_part=$(find "$BIN"/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | grep -v -x -f <(echo "$firmwareimages") | sed 's#.*/##; s/.img//g')
 
-	local partlist=$(find $BIN/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | sed 's#.*/##' | grep -v -x -f <(echo "$firmwareimages") | tr '\n' ' ')
+	local partlist=$(find "$BIN"/payloadRepackTool/IMAGES/ -maxdepth 1 -name "*.img" | sed 's#.*/##' | grep -v -x -f <(echo "$firmwareimages") | tr '\n' ' ')
 	for partition in $(echo $partlist); do                        
-		mkdir -p $BIN/payloadRepackTool/IMAGES/${partition}_mnt
-		rootc mount -t auto -o loop $BIN/payloadRepackTool/IMAGES/$partition $BIN/payloadRepackTool/IMAGES/${partition}_mnt
+		mkdir -p "$BIN"/payloadRepackTool/IMAGES/${partition}_mnt
+		rootc mount -t auto -o loop "$BIN"/payloadRepackTool/IMAGES/$partition "$BIN"/payloadRepackTool/IMAGES/${partition}_mnt
 	done
 	for part in $(echo $dp_part); do
-		if [[ $(rootc find $BIN/payloadRepackTool/IMAGES/ -type f -name "checkpoint_gc" | grep "${part}.img_mnt") != "" ]]; then
+		if [[ $(rootc find "$BIN"/payloadRepackTool/IMAGES/ -type f -name "checkpoint_gc" | grep "${part}.img_mnt") != "" ]]; then
 			echo "Found checkpoint_gc at $part"
 			local postinstall_partition=$part
 			break
 		fi
 	done
-	rootc cp $BIN/payloadRepackTool/IMAGES/system.img_mnt/system/build.prop $BIN/payloadRepackTool/SYSTEM/build.prop
-	rootc chown $USER:$USER $BIN/payloadRepackTool/SYSTEM/build.prop
+	rootc cp "$BIN"/payloadRepackTool/IMAGES/system.img_mnt/system/build.prop "$BIN"/payloadRepackTool/SYSTEM/build.prop
+	rootc chown $USER:$USER "$BIN"/payloadRepackTool/SYSTEM/build.prop
 	for partition in $(echo $partlist); do
-		rootc umount $BIN/payloadRepackTool/IMAGES/${partition}_mnt
-		rm -rf $BIN/payloadRepackTool/IMAGES/${partition}_mnt
+		rootc umount "$BIN"/payloadRepackTool/IMAGES/${partition}_mnt
+		rm -rf "$BIN"/payloadRepackTool/IMAGES/${partition}_mnt
 	done
 
-	if [[ $(getvalue "ro.build.fingerprint" $BIN/payloadRepackTool/SYSTEM/build.prop) == "" ]]; then
-		local fp_prop=$(getvalue ro.system.build.fingerprint $BIN/payloadRepackTool/SYSTEM/build.prop)
-		echo "ro.build.fingerprint=$fp_prop" >> $BIN/payloadRepackTool/SYSTEM/build.prop
+	if [[ $(getvalue "ro.build.fingerprint" "$BIN"/payloadRepackTool/SYSTEM/build.prop) == "" ]]; then
+		local fp_prop=$(getvalue ro.system.build.fingerprint "$BIN"/payloadRepackTool/SYSTEM/build.prop)
+		echo "ro.build.fingerprint=$fp_prop" >> "$BIN"/payloadRepackTool/SYSTEM/build.prop
 	fi
-	if [[ $(getvalue "ro.build.version.incremental" $BIN/payloadRepackTool/SYSTEM/build.prop) == "" ]]; then
-		local verinc_prop=$(getvalue ro.system.build.version.incremental $BIN/payloadRepackTool/SYSTEM/build.prop)
-		echo "ro.build.version.incremental=$verinc_prop" >> $BIN/payloadRepackTool/SYSTEM/build.prop
+	if [[ $(getvalue "ro.build.version.incremental" "$BIN"/payloadRepackTool/SYSTEM/build.prop) == "" ]]; then
+		local verinc_prop=$(getvalue ro.system.build.version.incremental "$BIN"/payloadRepackTool/SYSTEM/build.prop)
+		echo "ro.build.version.incremental=$verinc_prop" >> "$BIN"/payloadRepackTool/SYSTEM/build.prop
 	fi
 
-	if [[ $(getvalue "ro.product.system.device" $BIN/payloadRepackTool/SYSTEM/build.prop) != "" ]]; then
-		sed -i '/ro.product.system.device=/d' $BIN/payloadRepackTool/SYSTEM/build.prop
-		echo "ro.product.system.device=$supported_devices" >> $BIN/payloadRepackTool/SYSTEM/build.prop
+	if [[ $(getvalue "ro.product.system.device" "$BIN"/payloadRepackTool/SYSTEM/build.prop) != "" ]]; then
+		sed -i '/ro.product.system.device=/d' "$BIN"/payloadRepackTool/SYSTEM/build.prop
+		echo "ro.product.system.device=$supported_devices" >> "$BIN"/payloadRepackTool/SYSTEM/build.prop
 	fi
-	if [[ $(getvalue "ro.product.device" $BIN/payloadRepackTool/SYSTEM/build.prop) != "" ]]; then
-		sed -i '/ro.product.device=/d' $BIN/payloadRepackTool/SYSTEM/build.prop
-		echo "ro.product.device=$supported_devices" >> $BIN/payloadRepackTool/SYSTEM/build.prop
+	if [[ $(getvalue "ro.product.device" "$BIN"/payloadRepackTool/SYSTEM/build.prop) != "" ]]; then
+		sed -i '/ro.product.device=/d' "$BIN"/payloadRepackTool/SYSTEM/build.prop
+		echo "ro.product.device=$supported_devices" >> "$BIN"/payloadRepackTool/SYSTEM/build.prop
 	fi
-	sed -i '/import/d' $BIN/payloadRepackTool/SYSTEM/build.prop
+	sed -i '/import/d' "$BIN"/payloadRepackTool/SYSTEM/build.prop
 
 	echo ""
 	echo "Reading configurations from $DIRSCRIPTS/dynamic_partitions.conf..."
-	local ACTIVESLOT=$(getvalue ACTIVE_SLOT $DIRSCRIPTS/dynamic_partitions.conf)
-	local SUPERSIZE=$(getvalue SUPER_SIZE $DIRSCRIPTS/dynamic_partitions.conf)
-	local GROUPTABLESIZE=$(getvalue GROUP_TABLE_SIZE $DIRSCRIPTS/dynamic_partitions.conf)
-	local GROUPTABLE=$(getvalue GROUP_TABLE $DIRSCRIPTS/dynamic_partitions.conf)
+	local ACTIVESLOT=$(getvalue ACTIVE_SLOT "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local SUPERSIZE=$(getvalue SUPER_SIZE "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local GROUPTABLESIZE=$(getvalue GROUP_TABLE_SIZE "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local GROUPTABLE=$(getvalue GROUP_TABLE "$DIRSCRIPTS"/dynamic_partitions.conf)
 
 	echo ""
 	echo "Generating dynamic_partition_info from configurations"
-	echo "virtual_ab=true" > $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "super_partition_size=${SUPERSIZE}" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "super_${GROUPTABLE}_group_size=${GROUPTABLESIZE}" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "super_partition_groups=${GROUPTABLE}" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "super_${GROUPTABLE}_partition_list=${dp_part}" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "#virtual_ab_compression=false" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "#virtual_ab_compression_method=gz" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "#virtual_ab_cow_version=2" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
-	echo "#virtual_ab_compression_factor=4096" >> $BIN/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "virtual_ab=true" > "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "super_partition_size=${SUPERSIZE}" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "super_${GROUPTABLE}_group_size=${GROUPTABLESIZE}" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "super_partition_groups=${GROUPTABLE}" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "super_${GROUPTABLE}_partition_list=${dp_part}" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "#virtual_ab_compression=false" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "#virtual_ab_compression_method=gz" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "#virtual_ab_cow_version=2" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
+	echo "#virtual_ab_compression_factor=4096" >> "$BIN"/payloadRepackTool/META/dynamic_partitions_info.txt
 
 	echo ""
 	echo "Generating ab_partitions from supplied images"
-	echo "$ab_part" > $BIN/payloadRepackTool/META/ab_partitions.txt
+	echo "$ab_part" > "$BIN"/payloadRepackTool/META/ab_partitions.txt
 
 	echo ""
 	echo "Generating misc_info"
-	echo "default_system_dev_certificate=key/testkey" > $BIN/payloadRepackTool/META/misc_info.txt
-	echo "recovery_api_version=3" >> $BIN/payloadRepackTool/META/misc_info.txt
-	echo "fstab_version=2" >> $BIN/payloadRepackTool/META/misc_info.txt
-	echo "ab_update=true" >> $BIN/payloadRepackTool/META/misc_info.txt
-	echo "" >> $BIN/payloadRepackTool/META/misc_info.txt
-	echo "# A-only" >> $BIN/payloadRepackTool/META/misc_info.txt
-	echo "#blockimgdiff_versions=1,2,3,4" >> $BIN/payloadRepackTool/META/misc_info.txt
-	echo "#cache_size=536870912" >> $BIN/payloadRepackTool/META/misc_info.txt
-	echo "#cache_fs_type=ext4" >> $BIN/payloadRepackTool/META/misc_info.txt
+	echo "default_system_dev_certificate=key/testkey" > "$BIN"/payloadRepackTool/META/misc_info.txt
+	echo "recovery_api_version=3" >> "$BIN"/payloadRepackTool/META/misc_info.txt
+	echo "fstab_version=2" >> "$BIN"/payloadRepackTool/META/misc_info.txt
+	echo "ab_update=true" >> "$BIN"/payloadRepackTool/META/misc_info.txt
+	echo "" >> "$BIN"/payloadRepackTool/META/misc_info.txt
+	echo "# A-only" >> "$BIN"/payloadRepackTool/META/misc_info.txt
+	echo "#blockimgdiff_versions=1,2,3,4" >> "$BIN"/payloadRepackTool/META/misc_info.txt
+	echo "#cache_size=536870912" >> "$BIN"/payloadRepackTool/META/misc_info.txt
+	echo "#cache_fs_type=ext4" >> "$BIN"/payloadRepackTool/META/misc_info.txt
 
 	echo ""
 	echo "Generating postinstall_config"
-	echo "RUN_POSTINSTALL_${postinstall_partition}=true" > $BIN/payloadRepackTool/META/postinstall_config.txt
-	echo "POSTINSTALL_PATH_${postinstall_partition}=bin/checkpoint_gc" >> $BIN/payloadRepackTool/META/postinstall_config.txt
-	echo "FILESYSTEM_TYPE_${postinstall_partition}=$(rootc blkid -o value -s TYPE $BIN/payloadRepackTool/IMAGES/${postinstall_partition}.img)" >> $BIN/payloadRepackTool/META/postinstall_config.txt
-	echo "#POSTINSTALL_OPTIONAL_${postinstall_partition}=true" >> $BIN/payloadRepackTool/META/postinstall_config.txt
+	echo "RUN_POSTINSTALL_${postinstall_partition}=true" > "$BIN"/payloadRepackTool/META/postinstall_config.txt
+	echo "POSTINSTALL_PATH_${postinstall_partition}=bin/checkpoint_gc" >> "$BIN"/payloadRepackTool/META/postinstall_config.txt
+	echo "FILESYSTEM_TYPE_${postinstall_partition}=$(rootc blkid -o value -s TYPE "$BIN"/payloadRepackTool/IMAGES/${postinstall_partition}.img)" >> "$BIN"/payloadRepackTool/META/postinstall_config.txt
+	echo "#POSTINSTALL_OPTIONAL_${postinstall_partition}=true" >> "$BIN"/payloadRepackTool/META/postinstall_config.txt
 
 	echo ""
 	echo "Building OTA.zip"
-	$BIN/payloadRepackTool/payloadRepackTool -o
-	if [[ -f $BIN/payloadRepackTool/output/OTA.zip ]]; then
-		mv $BIN/payloadRepackTool/output/OTA.zip $DIROUT/OTA.zip
+	"$BIN"/payloadRepackTool/payloadRepackTool -o
+	if [[ -f "$BIN"/payloadRepackTool/output/OTA.zip ]]; then
+		mv "$BIN"/payloadRepackTool/output/OTA.zip "$DIROUT"/OTA.zip
 		echo ""
 		echo "Cleaning..."
-		rm -rf $BIN/payloadRepackTool/IMAGES $BIN/payloadRepackTool/output $BIN/payloadRepackTool/META $BIN/payloadRepackTool/SYSTEM
+		rm -rf "$BIN"/payloadRepackTool/IMAGES "$BIN"/payloadRepackTool/output "$BIN"/payloadRepackTool/META "$BIN"/payloadRepackTool/SYSTEM
 		echo ""
 		echo -e "${G}OTA build completed successfully! Output: $DIROUT/OTA.zip ${NC}"
 	else
 		echo ""
-		mv $BIN/payloadRepackTool/IMAGES/*.img $DIRIN/
-		rm -rf $BIN/payloadRepackTool/output $BIN/payloadRepackTool/META $BIN/payloadRepackTool/SYSTEM $BIN/payloadRepackTool/IMAGES
+		mv "$BIN"/payloadRepackTool/IMAGES/*.img "$DIRIN"/
+		rm -rf "$BIN"/payloadRepackTool/output "$BIN"/payloadRepackTool/META "$BIN"/payloadRepackTool/SYSTEM "$BIN"/payloadRepackTool/IMAGES
 		echo -e "${R}OTA build failed! ${NC}"
 	fi
 	
@@ -1941,8 +1940,9 @@ custom_scripts() {
 	clear
 	banner
 	echo ""
-	echo "Choose which script to run :"
-	ls -1 $DIRSCRIPTS/custom_scripts | awk '{print NR ".", $0}'
+	echo "Choose which script to run"
+	tui_anchor
+	ls -1 "$DIRSCRIPTS"/custom_scripts | awk '{print NR ".", $0}'
 	echo "x. Back to main menu"
 	read
 	local CHOOSE=$REPLY
@@ -1951,12 +1951,12 @@ custom_scripts() {
 	elif [[ $CHOOSE == "" ]]; then
 	   custom_scripts
 	else
-	   SCRIPT=$(ls -1 $DIRSCRIPTS/custom_scripts | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
+	   SCRIPT=$(ls -1 "$DIRSCRIPTS"/custom_scripts | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
 	   if [[ $SCRIPT == "" ]]; then
 		  custom_scripts
 	   fi
-	   if [[ $(ls -l $DIRSCRIPTS/custom_scripts/$SCRIPT | awk '{print $1}') != "-rwxrwxrwx" ]]; then
-	      chmod 777 $DIRSCRIPTS/custom_scripts/$SCRIPT
+	   if [[ $(ls -l "$DIRSCRIPTS"/custom_scripts/$SCRIPT | awk '{print $1}') != "-rwxrwxrwx" ]]; then
+	      chmod 777 "$DIRSCRIPTS"/custom_scripts/$SCRIPT
 	   fi
 
 	   "$DIRSCRIPTS/custom_scripts/$SCRIPT"
@@ -1971,16 +1971,16 @@ raw_sparse() {
 	echo " "
 	echo "choose which image you wanted to convert to sparse img"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	local imgname=$FILE
 
-	if [ -f $DIRIN/$imgname.img ]; then
+	if [ -f "$DIRIN"/$imgname.img ]; then
 		echo " "
 		echo "Converting raw image to sparse..."
 
-		if python3 $PYSCRIPTS/img2simg.py $DIRIN/$imgname.img -o $DIROUT/$imgname.sparse.img; then
+		if python3 "$PYSCRIPTS"/img2simg.py "$DIRIN"/$imgname.img -o "$DIROUT"/$imgname.sparse.img; then
 		   echo " "
-		   rm -rf $DIRIN/$imgname.img
+		   rm -rf "$DIRIN"/$imgname.img
 		   echo -e "${G}Done! Output : $DIROUT/$imgname.sparse.img ${NC}"
 		else
 		   echo -e "${R}Conversion Failed! ${NC}"
@@ -1994,10 +1994,10 @@ raw_datbr() {
 	echo " "
 	echo "choose which image you wanted to compress"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	local imgname=$FILE
 
-	if [ -f $DIRIN/$imgname.img ]; then
+	if [ -f "$DIRIN"/$imgname.img ]; then
 		echo " "
 		echo "Input Brotli compression level (0-11) :"
 		read
@@ -2005,24 +2005,24 @@ raw_datbr() {
 
 		echo " " 
 		echo "converting image : $imgname to sparse"
-		python3 $PYSCRIPTS/img2simg.py $DIRIN/$imgname.img -o $DIRIN/$imgname.sparse.img > /dev/null 2>&1
-		rm -rf $DIRIN/$imgname.img
+		python3 "$PYSCRIPTS"/img2simg.py "$DIRIN"/$imgname.img -o "$DIRIN"/$imgname.sparse.img > /dev/null 2>&1
+		rm -rf "$DIRIN"/$imgname.img
 
 		echo " " 
 		echo "converting image : $imgname to new.dat"
-		python3 $PYSCRIPTS/img2sdat.py $DIRIN/$imgname.sparse.img -o $DIOUT/ -v 4 -p $imgname > /dev/null 2>&1
-		rm -rf $DIRIN/$imgname.sparse.img
+		python3 "$PYSCRIPTS"/img2sdat.py "$DIRIN"/$imgname.sparse.img -o $DIOUT/ -v 4 -p $imgname > /dev/null 2>&1
+		rm -rf "$DIRIN"/$imgname.sparse.img
 
 		echo " " 
 		echo "compressing image : $imgname using brotli..."
 
-		brotli -q $COMPLVL $DIROUT/$imgname.new.dat
+		brotli -q $COMPLVL "$DIROUT"/$imgname.new.dat
 		echo " "
 		echo "cleaning..."
 
-		rm -rf $DIROUT/$imgname.new.dat
+		rm -rf "$DIROUT"/$imgname.new.dat
 		echo " "
-		if [[ -f $DIROUT/$imgname.new.dat.br ]]; then
+		if [[ -f "$DIROUT"/$imgname.new.dat.br ]]; then
 		   echo -e "Done! Output : $DIROUT/$imgname.new.dat.br ${NC}"
 		else
 		   echo -e "${R}Decompression Failed! ${NC}"
@@ -2044,16 +2044,16 @@ inc_dynamic_compress() {
 		esac
 	done
 
-	local dynamic_part_op_list=$DIROUT/dynamic_partitions_op_list
-	local updater_script=$DIROUT/updater-script
-	local inc_dynamic_imgs=$(ls -l $DIRIN/ | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//' | sed '/^$/d')
+	local dynamic_part_op_list="$DIROUT/dynamic_partitions_op_list"
+	local updater_script="$DIROUT/updater-script"
+	local inc_dynamic_imgs=$(ls -l "$DIRIN"/ | grep -v '^d' | grep .img | awk '{print $9}' | sed 's/\.img$//' | sed '/^$/d')
 
 	echo ""
 	echo "Reading configurations from $DIRSCRIPTS/dynamic_partitions.conf..."
-	local ACTIVESLOT=$(getvalue ACTIVE_SLOT $DIRSCRIPTS/dynamic_partitions.conf)
-	local SUPERSIZE=$(getvalue SUPER_SIZE $DIRSCRIPTS/dynamic_partitions.conf)
-	local GROUPTABLESIZE=$(getvalue GROUP_TABLE_SIZE $DIRSCRIPTS/dynamic_partitions.conf)
-	local GROUPTABLE=$(getvalue GROUP_TABLE $DIRSCRIPTS/dynamic_partitions.conf)
+	local ACTIVESLOT=$(getvalue ACTIVE_SLOT "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local SUPERSIZE=$(getvalue SUPER_SIZE "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local GROUPTABLESIZE=$(getvalue GROUP_TABLE_SIZE "$DIRSCRIPTS"/dynamic_partitions.conf)
+	local GROUPTABLE=$(getvalue GROUP_TABLE "$DIRSCRIPTS"/dynamic_partitions.conf)
 	echo "Active Slot: ${ACTIVESLOT}"
 	echo "Max Super partition size: ${SUPERSIZE}"
 	echo "Group table size: ${GROUPTABLESIZE}"
@@ -2073,45 +2073,45 @@ inc_dynamic_compress() {
 	generate_op_list() {
 		echo "Generating dynamic_partitions_op_list..."
 		if [[ $ACTIVESLOT != "" ]]; then
-			echo "# Remove all existing dynamic partitions and groups before applying full OTA" > $dynamic_part_op_list
-			echo "remove_all_groups" >>  $dynamic_part_op_list
-			echo "# Add group ${GROUPTABLE}_${ACTIVESLOT} with maximum size ${GROUPTABLESIZE}" >> $dynamic_part_op_list
-			echo "add_group ${GROUPTABLE}_${ACTIVESLOT} ${GROUPTABLESIZE}" >> $dynamic_part_op_list
-			echo "# Add group ${GROUPTABLE}_${EMPTYSLOT} with maximum size ${GROUPTABLESIZE}" >> $dynamic_part_op_list
-			echo "add_group ${GROUPTABLE}_${EMPTYSLOT} ${GROUPTABLESIZE}" >> $dynamic_part_op_list
+			echo "# Remove all existing dynamic partitions and groups before applying full OTA" > "$dynamic_part_op_list"
+			echo "remove_all_groups" >>  "$dynamic_part_op_list"
+			echo "# Add group ${GROUPTABLE}_${ACTIVESLOT} with maximum size ${GROUPTABLESIZE}" >> "$dynamic_part_op_list"
+			echo "add_group ${GROUPTABLE}_${ACTIVESLOT} ${GROUPTABLESIZE}" >> "$dynamic_part_op_list"
+			echo "# Add group ${GROUPTABLE}_${EMPTYSLOT} with maximum size ${GROUPTABLESIZE}" >> "$dynamic_part_op_list"
+			echo "add_group ${GROUPTABLE}_${EMPTYSLOT} ${GROUPTABLESIZE}" >> "$dynamic_part_op_list"
 			
 			for partition in $(echo $inc_dynamic_imgs); do
-			   if [[ -f $DIRIN/$partition.img ]]; then
-			      echo "# Add partition ${partition}_${ACTIVESLOT} to group ${GROUPTABLE}_${ACTIVESLOT}" >> $dynamic_part_op_list
-			      echo "add ${partition}_${ACTIVESLOT} ${GROUPTABLE}_${ACTIVESLOT}" >> $dynamic_part_op_list
-			      echo "# Add partition ${partition}_${EMPTYSLOT} to group ${GROUPTABLE}_${EMPTYSLOT}" >> $dynamic_part_op_list
-			      echo "add ${partition}_${EMPTYSLOT} ${GROUPTABLE}_${EMPTYSLOT}" >> $dynamic_part_op_list
+			   if [[ -f "$DIRIN"/$partition.img ]]; then
+			      echo "# Add partition ${partition}_${ACTIVESLOT} to group ${GROUPTABLE}_${ACTIVESLOT}" >> "$dynamic_part_op_list"
+			      echo "add ${partition}_${ACTIVESLOT} ${GROUPTABLE}_${ACTIVESLOT}" >> "$dynamic_part_op_list"
+			      echo "# Add partition ${partition}_${EMPTYSLOT} to group ${GROUPTABLE}_${EMPTYSLOT}" >> "$dynamic_part_op_list"
+			      echo "add ${partition}_${EMPTYSLOT} ${GROUPTABLE}_${EMPTYSLOT}" >> "$dynamic_part_op_list"
 			   fi
 			done
 			for partition in $(echo $inc_dynamic_imgs); do
-			   if [[ -f $DIRIN/$partition.img ]]; then
-			      local partitionsize=$(ls -nl $DIRIN/$partition.img | awk '{print $5}')
-			      echo "# Grow partition ${partition}_${ACTIVESLOT} from 0 to $partitionsize" >> $dynamic_part_op_list
-			      echo "resize ${partition}_${ACTIVESLOT} $partitionsize" >> $dynamic_part_op_list
+			   if [[ -f "$DIRIN"/$partition.img ]]; then
+			      local partitionsize=$(ls -nl "$DIRIN"/$partition.img | awk '{print $5}')
+			      echo "# Grow partition ${partition}_${ACTIVESLOT} from 0 to $partitionsize" >> "$dynamic_part_op_list"
+			      echo "resize ${partition}_${ACTIVESLOT} $partitionsize" >> "$dynamic_part_op_list"
 			   fi
 			done
 		else
-			echo "# Remove all existing dynamic partitions and groups before applying full OTA" > $dynamic_part_op_list
-			echo "remove_all_groups" >>  $dynamic_part_op_list
-			echo "# Add group ${GROUPTABLE} with maximum size ${GROUPTABLESIZE}" >>  $dynamic_part_op_list
-			echo "add_group ${GROUPTABLE} ${GROUPTABLESIZE}" >>  $dynamic_part_op_list
+			echo "# Remove all existing dynamic partitions and groups before applying full OTA" > "$dynamic_part_op_list"
+			echo "remove_all_groups" >>  "$dynamic_part_op_list"
+			echo "# Add group ${GROUPTABLE} with maximum size ${GROUPTABLESIZE}" >>  "$dynamic_part_op_list"
+			echo "add_group ${GROUPTABLE} ${GROUPTABLESIZE}" >>  "$dynamic_part_op_list"
 			
 			for partition in $(echo $inc_dynamic_imgs); do
-			   if [[ -f $DIRIN/$partition.img ]]; then
-			      echo "# Add partition $partition to group ${GROUPTABLE}" >>  $dynamic_part_op_list
-			      echo "add $partition ${GROUPTABLE}" >>  $dynamic_part_op_list
+			   if [[ -f "$DIRIN"/$partition.img ]]; then
+			      echo "# Add partition $partition to group ${GROUPTABLE}" >>  "$dynamic_part_op_list"
+			      echo "add $partition ${GROUPTABLE}" >>  "$dynamic_part_op_list"
 			   fi
 			done
 			for partition in $(echo $inc_dynamic_imgs); do
-			   if [[ -f $DIRIN/$partition.img ]]; then
-			      local partitionsize=$(ls -nl $DIRIN/$partition.img | awk '{print $5}')
-			      echo "# Grow partition $partition from 0 to $partitionsize" >>  $dynamic_part_op_list
-			      echo "resize ${partition} $partitionsize" >>  $dynamic_part_op_list
+			   if [[ -f "$DIRIN"/$partition.img ]]; then
+			      local partitionsize=$(ls -nl "$DIRIN"/$partition.img | awk '{print $5}')
+			      echo "# Grow partition $partition from 0 to $partitionsize" >>  "$dynamic_part_op_list"
+			      echo "resize ${partition} $partitionsize" >>  "$dynamic_part_op_list"
 			   fi
 			done
 		fi
@@ -2119,25 +2119,25 @@ inc_dynamic_compress() {
 
 	generate_updater_script() {
 		echo "Generating updater-script..."
-		echo "assert(update_dynamic_partitions(package_extract_file("dynamic_partitions_op_list")));" > $updater_script
+		echo "assert(update_dynamic_partitions(package_extract_file("dynamic_partitions_op_list")));" > "$updater_script"
 		if [[ $ACTIVESLOT != "" ]]; then
 			for partition in $(echo $inc_dynamic_imgs); do
-				if [[ -f $DIRIN/$partition.img ]]; then
-					echo "" >> $updater_script
-					echo "ui_print(\"Flashing ${partition}_${ACTIVESLOT} partition...\");" >> $updater_script
-					echo "block_image_update(map_partition(\"${partition}_${ACTIVESLOT}\"), package_extract_file(\"${partition}.transfer.list\"), \"${partition}.new.dat.br\", \"${partition}.patch.dat\") ||" >> $updater_script
-					echo "  abort(\"E1001: Failed to flash ${partition}_${ACTIVESLOT} partition.\");" >> $updater_script
-					echo "" >> $updater_script
+				if [[ -f "$DIRIN"/$partition.img ]]; then
+					echo "" >> "$updater_script"
+					echo "ui_print(\"Flashing ${partition}_${ACTIVESLOT} partition...\");" >> "$updater_script"
+					echo "block_image_update(map_partition(\"${partition}_${ACTIVESLOT}\"), package_extract_file(\"${partition}.transfer.list\"), \"${partition}.new.dat.br\", \"${partition}.patch.dat\") ||" >> "$updater_script"
+					echo "  abort(\"E1001: Failed to flash ${partition}_${ACTIVESLOT} partition.\");" >> "$updater_script"
+					echo "" >> "$updater_script"
 				fi
 			done
 		else
 			for partition in $(echo $inc_dynamic_imgs); do
-				if [[ -f $DIRIN/$partition.img ]]; then
-					echo "" >> $updater_script
-					echo "ui_print(\"Flashing ${partition} files...\");" >> $updater_script
-					echo "block_image_update(map_partition(\"${partition}\"), package_extract_file(\"${partition}.transfer.list\"), \"${partition}.new.dat.br\", \"${partition}.patch.dat\") ||" >> $updater_script
-					echo "  abort(\"E1001: Failed to update ${partition} image.\");" >> $updater_script
-					echo "" >> $updater_script
+				if [[ -f "$DIRIN"/$partition.img ]]; then
+					echo "" >> "$updater_script"
+					echo "ui_print(\"Flashing ${partition} files...\");" >> "$updater_script"
+					echo "block_image_update(map_partition(\"${partition}\"), package_extract_file(\"${partition}.transfer.list\"), \"${partition}.new.dat.br\", \"${partition}.patch.dat\") ||" >> "$updater_script"
+					echo "  abort(\"E1001: Failed to update ${partition} image.\");" >> "$updater_script"
+					echo "" >> "$updater_script"
 				fi
 			done
 		fi	
@@ -2151,11 +2151,11 @@ inc_dynamic_compress() {
 	}
 
 	sparse() {
-	    if [[ -f $DIRIN/$partition.img ]]; then
+	    if [[ -f "$DIRIN"/$partition.img ]]; then
 	    	echo ""
 	    	echo "converting $partition into sparse"
-	    	python3 $PYSCRIPTS/img2simg.py $DIRIN/$partition.img -o $DIRIN/$partition.sparse.img > /dev/null 2>&1
-	    	rm -rf $DIRIN/$partition.img
+	    	python3 "$PYSCRIPTS"/img2simg.py "$DIRIN"/$partition.img -o "$DIRIN"/$partition.sparse.img > /dev/null 2>&1
+	    	rm -rf "$DIRIN"/$partition.img
 	    else
 	    	echo " "
 	    	echo -e "${R}there's no $partition.img supplied! skipping...${NC}"
@@ -2163,11 +2163,11 @@ inc_dynamic_compress() {
 	}
 
 	img2sdat() {
-	    if [[ -f $DIRIN/$partition.sparse.img ]]; then
+	    if [[ -f "$DIRIN"/$partition.sparse.img ]]; then
 	    	echo " "
 	    	echo "converting $partition into new.dat"
-	    	python3 $PYSCRIPTS/img2sdat.py $DIRIN/$partition.sparse.img -o $DIROUT/ -v 4 -p $partition > /dev/null 2>&1
-	    	rm -rf $DIRIN/$partition.sparse.img
+	    	python3 "$PYSCRIPTS"/img2sdat.py "$DIRIN"/$partition.sparse.img -o "$DIROUT"/ -v 4 -p $partition > /dev/null 2>&1
+	    	rm -rf "$DIRIN"/$partition.sparse.img
 	    else
 	    	echo " "
 	    	echo -e "${R}there's no $partition.sparse.img supplied! skipping...${NC}"
@@ -2175,11 +2175,11 @@ inc_dynamic_compress() {
 	}
 
 	datbr() {
-	    if [[ -f $DIROUT/$partition.new.dat ]]; then
+	    if [[ -f "$DIROUT"/$partition.new.dat ]]; then
 	    	echo " " 
 	    	echo "compressing $partition using brotli..."
-	    	brotli -q $COMPLVL $DIROUT/$partition.new.dat
-	    	rm -rf $DIROUT/$partition.new.dat
+	    	brotli -q $COMPLVL "$DIROUT"/$partition.new.dat
+	    	rm -rf "$DIROUT"/$partition.new.dat
 	    else
 	    	echo " "
 	    	echo -e "${R}there's no $partition.new.dat supplied! skipping...${NC}"
@@ -2214,7 +2214,7 @@ inc_dynamic_compress() {
 
 	}
 		
-	local TOTALSIZE=$(ls -l $DIRIN/*.img 2>/dev/null | awk 'NF {sum += $5} END {print sum+0}')
+	local TOTALSIZE=$(ls -l "$DIRIN"/*.img 2>/dev/null | awk 'NF {sum += $5} END {print sum+0}')
 
 	if (( $TOTALSIZE > $SUPERSIZE )); then
 		echo ""
@@ -2230,20 +2230,20 @@ inc_dynamic_compress() {
 		generate_updater_script
 		echo ""
 		compress
-		rm -rf $DIRIN/*.sparse.img
+		rm -rf "$DIRIN"/*.sparse.img
 	fi
 }
 
 inc_dynamic_decompress() {
 	clear
-	local inc_dynamic_compressed_imgs=$(ls -l $DIRIN/ | grep -v '^d' | grep .new.dat.br | awk '{print $9}' | sed 's/\.new.dat.br$//' | sed '/^$/d')
+	local inc_dynamic_compressed_imgs=$(ls -l "$DIRIN"/ | grep -v '^d' | grep .new.dat.br | awk '{print $9}' | sed 's/\.new.dat.br$//' | sed '/^$/d')
 
 	datbr() {
-	    if [[ -f $DIRIN/$partition.new.dat.br ]]; then
+	    if [[ -f "$DIRIN"/$partition.new.dat.br ]]; then
 		echo " "
 		echo "Decompressing $partition using brotli..."
-		brotli -d $DIRIN/$partition.new.dat.br
-		rm -rf $DIRIN/$partition.new.dat.br
+		brotli -d "$DIRIN"/$partition.new.dat.br
+		rm -rf "$DIRIN"/$partition.new.dat.br
 	    else
 	    	echo " "
 	    	echo -e "${R}there's no $partition.new.dat.br supplied! skipping...${NC}"
@@ -2251,11 +2251,11 @@ inc_dynamic_decompress() {
 	}
 
 	sdat2img() {
-	    if [[ -f $DIRIN/$partition.new.dat ]] && [[ -f $DIRIN/$partition.transfer.list ]]; then
+	    if [[ -f "$DIRIN"/$partition.new.dat ]] && [[ -f "$DIRIN"/$partition.transfer.list ]]; then
 		echo " "
 		echo "Converting $partition.new.dat to $partition.img (raw)"
-		python3 $PYSCRIPTS/sdat2img.py $DIRIN/$partition.transfer.list $DIRIN/$partition.new.dat $DIROUT/$partition.img > /dev/null 2>&1
-		rm -rf $DIRIN/$partition.*
+		python3 "$PYSCRIPTS"/sdat2img.py "$DIRIN"/$partition.transfer.list "$DIRIN"/$partition.new.dat "$DIROUT"/$partition.img > /dev/null 2>&1
+		rm -rf "$DIRIN"/$partition.*
 	    else
 	    	echo " "
 	    	echo -e "${R}there's no $partition.new.dat and/or $partition.transfer.list supplied! skipping...${NC}"
@@ -2287,15 +2287,15 @@ sparse_raw() {
 	echo " "
 	echo "choose which image you wanted to convert to raw img"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	local imgname=$FILE
 	
-	if [ -f $DIRIN/$imgname.img ]; then
+	if [ -f "$DIRIN"/$imgname.img ]; then
 		echo " "
 		echo "Converting sparse to raw image..."
-		if simg2img $DIRIN/$imgname.img $DIROUT/$imgname.img > /dev/null 2>&1; then
+		if simg2img "$DIRIN"/$imgname.img "$DIROUT"/$imgname.img > /dev/null 2>&1; then
 		   echo " "
-		   rm -rf $DIRIN/$imgname.img
+		   rm -rf "$DIRIN"/$imgname.img
 		   echo -e "${G}Done! Output : $DIROUT/$imgname.img ${NC}"
 		else
 		   echo -e "${R}Decompression Failed! ${NC}"
@@ -2309,23 +2309,23 @@ super_u_raw() {
 	echo " "
 	echo "choose which super partition you wanted to extract"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	local imgname=$FILE
 
-	if [ -f $DIRIN/$imgname.img ]; then
-		if [[ -d $superdir ]]; then
+	if [ -f "$DIRIN"/$imgname.img ]; then
+		if [[ -d "$superdir" ]]; then
 			echo "Theres super extracted on $superdir, it will be deleted!"
 			echo "Move it somewhere first if its important"
 			echo "Press ENTER to confirm."
 			read
-			rm -rf $superdir
+			rm -rf "$superdir"
 		fi
 		echo " "
 		echo "Unpacking $imgname.img..."
-		mkdir -p $superdir/config
-		lpdump --slot=0 $DIRIN/$imgname.img > $superdir/config/super_config.txt
-		lpunpack $DIRIN/$imgname.img $PRJDIR/super
-		rm -rf $DIRIN/$imgname.*
+		mkdir -p "$superdir"/config
+		lpdump --slot=0 "$DIRIN"/$imgname.img > "$superdir"/config/super_config.txt
+		lpunpack "$DIRIN"/$imgname.img "$PRJDIR"/super
+		rm -rf "$DIRIN"/$imgname.*
 
 		echo " "
 		echo -e "${G}Done! Output : $PRJDIR/super ${NC}"
@@ -2338,28 +2338,28 @@ super_u_sparse() {
 	echo " "
 	echo "choose which super partition you wanted to extract"
 	echo " "
-	file_selector $DIRIN ".img"
+	file_selector "$DIRIN" ".img"
 	local imgname=$FILE
 
-	if [[ $(file $DIRIN/$imgname.img | grep "Android sparse image") != "" ]]; then
-		if [[ -d $superdir ]]; then
+	if [[ $(file "$DIRIN"/$imgname.img | grep "Android sparse image") != "" ]]; then
+		if [[ -d "$superdir" ]]; then
 			echo "Theres super extracted on $superdir, it will be deleted!"
 			echo "Move it somewhere first if its important"
 			echo "Press ENTER to confirm."
 			read
-			rm -rf $superdir
+			rm -rf "$superdir"
 		fi
 		echo " "
 		echo "Unpacking $imgname.img..."
 
 	   	local supertmp=$(gen_randomstring)
 
-		simg2img $DIRIN/$imgname.img $TMPDIR/${supertmp}.img
-		rm -rf $DIRIN/$imgname.img
-		mkdir -p $superdir/config
-		lpdump --slot=0 $TMPDIR/${supertmp}.img > $superdir/config/super_config.txt
-		lpunpack $TMPDIR/${supertmp}.img $PRJDIR/super
-		rm -rf $TMPDIR/${supertmp}.img 
+		simg2img "$DIRIN"/$imgname.img "$TMPDIR"/${supertmp}.img
+		rm -rf "$DIRIN"/$imgname.img
+		mkdir -p "$superdir"/config
+		lpdump --slot=0 "$TMPDIR"/${supertmp}.img > "$superdir"/config/super_config.txt
+		lpunpack "$TMPDIR"/${supertmp}.img "$PRJDIR"/super
+		rm -rf "$TMPDIR"/${supertmp}.img 
 
 		echo " "
 		echo -e "${G}Done! Output : $PRJDIR/super ${NC}"
@@ -2378,25 +2378,25 @@ super_u_sparsechunk() {
 	read
 	local SPARSECHUNK=$REPLY
 	
-	if [[ -f $DIRIN/$SPARSECHUNK.0 ]]; then
-	   if [[ -d $superdir ]]; then
+	if [[ -f "$DIRIN"/$SPARSECHUNK.0 ]]; then
+	   if [[ -d "$superdir" ]]; then
 			echo "Theres super extracted on $superdir, it will be deleted!"
 			echo "Move it somewhere first if its important"
 			echo "Press ENTER to confirm."
 			read
-			rm -rf $superdir
+			rm -rf "$superdir"
 	   fi
 	   echo ""
 	   echo "Converting sparsechunk into raw image"
 
 	   local supertmp=$(gen_randomstring)
 	   
-	   if simg2img $DIRIN/$SPARSECHUNK.* $TMPDIR/${supertmp}.img; then
-	       rm -rf $DIRIN/$SPARSECHUNK.*
-		   mkdir -p $superdir/config
-		   lpdump --slot=0 $TMPDIR/${supertmp}.img > $superdir/config/super_config.txt
-		   lpunpack $TMPDIR/${supertmp}.img $PRJDIR/super
-		   rm -rf $TMPDIR/${supertmp}.img
+	   if simg2img "$DIRIN"/$SPARSECHUNK.* "$TMPDIR"/${supertmp}.img; then
+	       rm -rf "$DIRIN"/$SPARSECHUNK.*
+		   mkdir -p "$superdir"/config
+		   lpdump --slot=0 "$TMPDIR"/${supertmp}.img > "$superdir"/config/super_config.txt
+		   lpunpack "$TMPDIR"/${supertmp}.img "$PRJDIR"/super
+		   rm -rf "$TMPDIR"/${supertmp}.img
 	       echo -e "${G}Done! Output : $PRJDIR/super ${NC}"
 	   else
 	       echo -e "${R}Conversion Failed! ${NC}"
@@ -2412,32 +2412,32 @@ super_u_zstd() {
 	echo " "
 	echo "choose which super partition you wanted to extract"
 	echo " "
-	file_selector $DIRIN ""
+	file_selector "$DIRIN" ""
 	local filename=$FILE
 	
-	if [[ $(file $DIRIN/$filename | grep "Zstandard") != "" ]]; then
-		if [[ -d $superdir ]]; then
+	if [[ $(file "$DIRIN"/$filename | grep "Zstandard") != "" ]]; then
+		if [[ -d "$superdir" ]]; then
 			echo "Theres super extracted on $superdir, it will be deleted!"
 			echo "Move it somewhere first if its important"
 			echo "Press ENTER to confirm."
 			read
-			rm -rf $superdir
+			rm -rf "$superdir"
 		fi
-		mv $DIRIN/$filename $DIRIN/$filename.zst
+		mv "$DIRIN"/$filename "$DIRIN"/$filename.zst
 
 	   local supertmp=$(gen_randomstring)
 		
 		echo " "
 		echo "Decompressing $filename (zstd)"
-		zstd -d $DIRIN/$filename.zst -o $TMPDIR/${supertmp}.img
-		rm -rf $DIRIN/$filename.*
+		zstd -d "$DIRIN"/$filename.zst -o "$TMPDIR"/${supertmp}.img
+		rm -rf "$DIRIN"/$filename.*
 
 		echo " "
 		echo "Unpacking super..."
-		mkdir -p $superdir/config
-		lpdump --slot=0 $TMPDIR/${supertmp}.img > $superdir/config/super_config.txt
-		lpunpack $TMPDIR/${supertmp}.img $PRJDIR/super
-		rm -rf $TMPDIR/${supertmp}.img
+		mkdir -p "$superdir"/config
+		lpdump --slot=0 "$TMPDIR"/${supertmp}.img > "$superdir"/config/super_config.txt
+		lpunpack "$TMPDIR"/${supertmp}.img "$PRJDIR"/super
+		rm -rf "$TMPDIR"/${supertmp}.img
 
 		echo " "
 		echo -e "${G}Done! Output : $PRJDIR/super ${NC}"
@@ -2453,32 +2453,32 @@ super_u_datbr() {
 	echo " "
 	echo "choose which super partition you wanted to extract"
 	echo " "
-	file_selector $DIRIN ".new.dat.br"
+	file_selector "$DIRIN" ".new.dat.br"
 	local imgname=$FILE
 
-	if [ -f $DIRIN/$imgname.new.dat.br ]; then
-		if [[ -d $superdir ]]; then
+	if [ -f "$DIRIN"/$imgname.new.dat.br ]; then
+		if [[ -d "$superdir" ]]; then
 			echo "Theres super extracted on $superdir, it will be deleted!"
 			echo "Move it somewhere first if its important"
 			echo "Press ENTER to confirm."
 			read
-			rm -rf $superdir
+			rm -rf "$superdir"
 		fi
 		echo "Decompressing brotli..."
-		brotli -d $DIRIN/$imgname.new.dat.br
-		rm -rf $DIRIN/$imgname.new.dat.br
+		brotli -d "$DIRIN"/$imgname.new.dat.br
+		rm -rf "$DIRIN"/$imgname.new.dat.br
 
 		echo " "
 		echo "Converting $imgname.new.dat to $imgname.img (raw)..."
-		python3 $PYSCRIPTS/sdat2img.py $DIRIN/$imgname.transfer.list $DIRIN/$imgname.new.dat $DIROUT/$imgname.img > /dev/null 2>&1
-		rm -rf $DIRIN/$imgname.*
+		python3 "$PYSCRIPTS"/sdat2img.py "$DIRIN"/$imgname.transfer.list "$DIRIN"/$imgname.new.dat "$DIROUT"/$imgname.img > /dev/null 2>&1
+		rm -rf "$DIRIN"/$imgname.*
 
 		echo " "
 		echo "Unpacking $imgname.img..."
-		mkdir -p $superdir/config
-		lpdump --slot=0 $DIROUT/$imgname.img > $superdir/config/super_config.txt
-		lpunpack $DIROUT/$imgname.img $PRJDIR/super
-		rm -rf $DIROUT/$imgname.*
+		mkdir -p "$superdir"/config
+		lpdump --slot=0 "$DIROUT"/$imgname.img > "$superdir"/config/super_config.txt
+		lpunpack "$DIROUT"/$imgname.img "$PRJDIR"/super
+		rm -rf "$DIROUT"/$imgname.*
 
 		echo " "
 		echo -e "${G}Done! Output : $PRJDIR/super ${NC}"
@@ -2486,29 +2486,29 @@ super_u_datbr() {
 }
 
 super_r() {
-	if [[ $(ls $superdir) == "" ]]; then
+	if [[ $(ls "$superdir") == "" ]]; then
 	    banner
 	    echo ""
 	    echo -e "${R}No super extracted!${NC}"
 	    restart_tool
 	fi
-	if [[ $(cat $superdir/config/super_config.txt) == "" ]]; then
+	if [[ $(cat "$superdir"/config/super_config.txt) == "" ]]; then
 		banner
 	    echo ""
 	    echo -e "${R}super_config.txt is not accessible or is empty!${NC}"
 	    restart_tool
 	fi
-	local meta_size=$(cat $superdir/config/super_config.txt | awk '/Metadata max size:/ { print $4 }')
-	local meta_slot=$(cat $superdir/config/super_config.txt | awk '/Metadata slot count:/ { print $4 }')
-	local first_sector=$(cat $superdir/config/super_config.txt | awk '/First sector:/ { print ($3 * 512)}')
-	local group_table=$(cat $superdir/config/super_config.txt | grep -A10 "Group table:" | grep "Name:" | awk '{ print $2 }' | sed -n "2p")
-	local group_table2=$(cat $superdir/config/super_config.txt | grep -A10 "Group table:" | grep "Name:" | awk '{ print $2 }' | sed -n "3p")
-	local virtualAB=$(cat $superdir/config/super_config.txt | awk '/Header flags:/ { print $3 }')
-	local size_super=$(cat $superdir/config/super_config.txt | awk '/Size:/ { print $2 }')
-	local max_size_super=$(cat $superdir/config/super_config.txt | grep -A11 "Group table:" | grep "Maximum size:" | awk '{ print $3 }' | sed -n "2p")
+	local meta_size=$(cat "$superdir"/config/super_config.txt | awk '/Metadata max size:/ { print $4 }')
+	local meta_slot=$(cat "$superdir"/config/super_config.txt | awk '/Metadata slot count:/ { print $4 }')
+	local first_sector=$(cat "$superdir"/config/super_config.txt | awk '/First sector:/ { print ($3 * 512)}')
+	local group_table=$(cat "$superdir"/config/super_config.txt | grep -A10 "Group table:" | grep "Name:" | awk '{ print $2 }' | sed -n "2p")
+	local group_table2=$(cat "$superdir"/config/super_config.txt | grep -A10 "Group table:" | grep "Name:" | awk '{ print $2 }' | sed -n "3p")
+	local virtualAB=$(cat "$superdir"/config/super_config.txt | awk '/Header flags:/ { print $3 }')
+	local size_super=$(cat "$superdir"/config/super_config.txt | awk '/Size:/ { print $2 }')
+	local max_size_super=$(cat "$superdir"/config/super_config.txt | grep -A11 "Group table:" | grep "Maximum size:" | awk '{ print $3 }' | sed -n "2p")
 	local max_size_super2=$max_size_super
 
-	local TOTALSIZE=$(ls -l $superdir/*.img 2>/dev/null | awk 'NF {sum += $5} END {print sum+0}')
+	local TOTALSIZE=$(ls -l "$superdir"/*.img 2>/dev/null | awk 'NF {sum += $5} END {print sum+0}')
 	
 	if [[ $virtualAB = "virtual_ab_device" ]]; then
 	    local virtualABOption="--virtual-ab "
@@ -2538,13 +2538,15 @@ super_r() {
 		[3]* )
 			local COMPRESSION=sparsechunk
 			echo ""
-			echo "Input output file name/pattern for sparsechunk (default is "${imgname}.img_sparsechunk" if you leave this empty) :"
+			echo "Input output file name/pattern for sparsechunk"
+			echo "Leave it empty if you want the default ${imgname}.img_sparsechunk"
 			read
 			local CHUNKOUTPATTERN=$REPLY
 			if [[ $CHUNKOUTPATTERN == "" ]] || [[ $outpattern == " " ]]; then
 				local CHUNKOUTPATTERN=${imgname}.img_sparsechunk
 			fi
-			echo "Input chunk size in MiB (default is 512 if you leave this empty):"
+			echo "Input chunk size in MiB"
+			echo "Leave it empty if you want the default (512)"
 			read
 			local CHUNKSIZE=$REPLY
 			if [[ $CHUNKSIZE == "" ]]; then
@@ -2562,7 +2564,8 @@ super_r() {
 		[6]* )
 			local COMPRESSION=zstd
 			echo " "
-			echo "Input zstd suffix (leave it empty if you want .zst) :"
+			echo "Input zstd suffix"
+			echo "Leave it empty if you want the default .zst"
 			read
 			local ZSTDSUFFIX=.$REPLY
 			if [[ $ZSTDSUFFIX == "." ]]; then
@@ -2571,9 +2574,13 @@ super_r() {
 				local ZSTDSUFFIX=""
 			fi
 			echo " "
-			echo "Input zstd compression lvl (1-19) :"
+			echo "Input zstd compression lvl (1-19)"
+		    echo "Leave it empty if you want the default (7)"
 			read
 			local ZSTDLVL=$REPLY
+			if [[ $ZSTDLVL == "" ]]; then
+				local ZSTDLVL=7
+			fi
 			break;;
 		* ) echo "Please answer with one of the above selections.";;
 	   esac
@@ -2588,10 +2595,10 @@ super_r() {
 		echo "Compiling super with A only format"
 		echo " "
 
-		local part_list=$(cat $superdir/config/super_config.txt | awk '/Partition table:/,/Super partition layout:/ {if ($1=="Name:") print $2 }')
+		local part_list=$(cat "$superdir"/config/super_config.txt | awk '/Partition table:/,/Super partition layout:/ {if ($1=="Name:") print $2 }')
 		local missing_imgs=()
 		for partition in $part_list; do
-			if [[ ! -f $superdir/$partition.img ]]; then
+			if [[ ! -f "$superdir"/$partition.img ]]; then
 				local missing_imgs+=("$partition.img")
 			fi
 		done
@@ -2612,24 +2619,24 @@ super_r() {
 			echo ""
 			echo "Compiling super : $imgname.img (raw)..."
 			
-			echo "#!/bin/bash" > $TMPDIR/${superbuildscript}.sh
-			echo "lpmake --metadata-size=$meta_size --super-name=super --metadata-slots=$meta_slot --device=super:$size_super:$first_sector --group=$group_table:$max_size_super \\" >> $TMPDIR/${superbuildscript}.sh
+			echo "#!/bin/bash" > "$TMPDIR"/${superbuildscript}.sh
+			echo "lpmake --metadata-size=$meta_size --super-name=super --metadata-slots=$meta_slot --device=super:$size_super:$first_sector --group=$group_table:$max_size_super \\" >> "$TMPDIR"/${superbuildscript}.sh
 
 			for partition in $part_list; do
-				local partition_size=$(ls -nl $superdir/$partition.img | awk '{print $5}')
-				echo "--partition=$partition:none:$partition_size:$group_table --image=$partition=$superdir/$partition.img \\" >> $TMPDIR/${superbuildscript}.sh
+				local partition_size=$(ls -nl "$superdir"/$partition.img | awk '{print $5}')
+				echo "--partition=$partition:none:$partition_size:$group_table --image=$partition=$superdir/$partition.img \\" >> "$TMPDIR"/${superbuildscript}.sh
 			done
 
-			echo "--output=$TMPDIR/${supertmp}.img" >> $TMPDIR/${superbuildscript}.sh
-			echo "exit 0" >> $TMPDIR/${superbuildscript}.sh
+			echo "--output=$TMPDIR/${supertmp}.img" >> "$TMPDIR"/${superbuildscript}.sh
+			echo "exit 0" >> "$TMPDIR"/${superbuildscript}.sh
 		fi
 	elif [[ $meta_slot == 3 ]]; then
 		echo " "
 		echo "Virtual A/B detected..."
 		echo "Compiling super with Virtual A/B format"
 		echo " "
-		local slot_a_size=$(ls -l $superdir/*_a.img 2>/dev/null | awk 'NF {sum += $5} END {print sum+0}')
-		local slot_b_size=$(ls -l $superdir/*_b.img 2>/dev/null | awk 'NF {sum += $5} END {print sum+0}')
+		local slot_a_size=$(ls -l "$superdir"/*_a.img 2>/dev/null | awk 'NF {sum += $5} END {print sum+0}')
+		local slot_b_size=$(ls -l "$superdir"/*_b.img 2>/dev/null | awk 'NF {sum += $5} END {print sum+0}')
 		if (($slot_a_size > $slot_b_size)); then
 			echo "Active Slot: A (Auto Detected)"
 			echo " "
@@ -2642,12 +2649,12 @@ super_r() {
 			local emptyslot=_a
 		fi
 
-		local ab_part_list=$(cat $superdir/config/super_config.txt | awk '/Partition table:/,/Super partition layout:/ {if ($1=="Name:") print $2 }' | grep -E "${slot}$")
-		local ab_part_list_empty=$(cat $superdir/config/super_config.txt | awk '/Partition table:/,/Super partition layout:/ {if ($1=="Name:") print $2 }' | grep -E "${emptyslot}$")
+		local ab_part_list=$(cat "$superdir"/config/super_config.txt | awk '/Partition table:/,/Super partition layout:/ {if ($1=="Name:") print $2 }' | grep -E "${slot}$")
+		local ab_part_list_empty=$(cat "$superdir"/config/super_config.txt | awk '/Partition table:/,/Super partition layout:/ {if ($1=="Name:") print $2 }' | grep -E "${emptyslot}$")
 		local missing_imgs=()
 
 		for partition in $ab_part_list; do
-			if [[ ! -f $superdir/$partition.img ]]; then
+			if [[ ! -f "$superdir"/$partition.img ]]; then
 				local missing_imgs+=("$partition.img")
 			fi
 		done
@@ -2668,34 +2675,34 @@ super_r() {
 			echo ""
 			echo "Compiling super : $imgname.img (raw)..."
 			
-			echo "#!/bin/bash" > $TMPDIR/${superbuildscript}.sh
+			echo "#!/bin/bash" > "$TMPDIR"/${superbuildscript}.sh
 			if [[ $group_table2 != "" ]]; then
-				echo "lpmake --metadata-size=$meta_size --super-name=super --metadata-slots=$meta_slot ${virtualABOption}--device=super:$size_super:$first_sector --group=$group_table:$max_size_super --group=$group_table2:$max_size_super2 \\" >> $TMPDIR/${superbuildscript}.sh
+				echo "lpmake --metadata-size=$meta_size --super-name=super --metadata-slots=$meta_slot ${virtualABOption}--device=super:$size_super:$first_sector --group=$group_table:$max_size_super --group=$group_table2:$max_size_super2 \\" >> "$TMPDIR"/${superbuildscript}.sh
 			else
-				echo "lpmake --metadata-size=$meta_size --super-name=super --metadata-slots=$meta_slot ${virtualABOption}--device=super:$size_super:$first_sector --group=$group_table:$max_size_super \\" >> $TMPDIR/${superbuildscript}.sh
+				echo "lpmake --metadata-size=$meta_size --super-name=super --metadata-slots=$meta_slot ${virtualABOption}--device=super:$size_super:$first_sector --group=$group_table:$max_size_super \\" >> "$TMPDIR"/${superbuildscript}.sh
 			fi
 			
 			for partition in $ab_part_list; do
-				local partition_size=$(ls -nl $superdir/$partition.img | awk '{print $5}')
-				echo "--partition=$partition:none:$partition_size:$group_table --image=$partition=$superdir/$partition.img \\" >> $TMPDIR/${superbuildscript}.sh
+				local partition_size=$(ls -nl "$superdir"/$partition.img | awk '{print $5}')
+				echo "--partition=$partition:none:$partition_size:$group_table --image=$partition=$superdir/$partition.img \\" >> "$TMPDIR"/${superbuildscript}.sh
 			done
 			if [[ $group_table2 != "" ]]; then
 				for partition in $ab_part_list_empty; do
-					echo "--partition=$partition:none:0:$group_table2 \\" >> $TMPDIR/${superbuildscript}.sh
+					echo "--partition=$partition:none:0:$group_table2 \\" >> "$TMPDIR"/${superbuildscript}.sh
 				done
 			fi
-			echo "--output=$TMPDIR/${supertmp}.img" >> $TMPDIR/${superbuildscript}.sh
-			echo "exit 0" >> $TMPDIR/${superbuildscript}.sh
+			echo "--output=$TMPDIR/${supertmp}.img" >> "$TMPDIR"/${superbuildscript}.sh
+			echo "exit 0" >> "$TMPDIR"/${superbuildscript}.sh
 		fi
 	else
 		echo -e "${R}Meta slot $meta_slot is not supported! ${NC}"
 	fi
 
-	chmod 755 $TMPDIR/${superbuildscript}.sh
-	$TMPDIR/${superbuildscript}.sh
-	rm -rf $TMPDIR/${superbuildscript}.sh
-	if [[ -f $TMPDIR/${supertmp}.img ]]; then
-		rm -rf $superdir
+	chmod 755 "$TMPDIR"/${superbuildscript}.sh
+	"$TMPDIR"/${superbuildscript}.sh
+	rm -rf "$TMPDIR"/${superbuildscript}.sh
+	if [[ -f "$TMPDIR"/${supertmp}.img ]]; then
+		rm -rf "$superdir"
 	else
 		echo ""
 		echo -e "${R}Build Failed! ${NC}"
@@ -2705,8 +2712,8 @@ super_r() {
 	case $COMPRESSION in
 	   "raw" )
 		echo " "
-		mv $TMPDIR/${supertmp}.img $DIROUT/$imgname.img
-		if [[ -f $DIROUT/$imgname.img ]] && [[ $(ls -l $DIROUT/$imgname.img | awk '{print $5}') != "0" ]]; then
+		mv "$TMPDIR"/${supertmp}.img "$DIROUT"/$imgname.img
+		if [[ -f "$DIROUT"/$imgname.img ]] && [[ $(ls -l "$DIROUT"/$imgname.img | awk '{print $5}') != "0" ]]; then
 		   echo -e "${G}super build done! Output : $DIROUT/$imgname.img ${NC}"
 		else
 		   echo -e "${R}Build Failed! ${NC}"
@@ -2716,8 +2723,8 @@ super_r() {
 	   "sparse" )
 		echo " "
 		echo "Converting raw super to sparse..."
-		if python3 $PYSCRIPTS/img2simg.py $TMPDIR/${supertmp}.img -o $DIROUT/$imgname.sparse.img > /dev/null 2>&1; then
-		   rm -rf $TMPDIR/${supertmp}.img
+		if python3 "$PYSCRIPTS"/img2simg.py "$TMPDIR"/${supertmp}.img -o "$DIROUT"/$imgname.sparse.img > /dev/null 2>&1; then
+		   rm -rf "$TMPDIR"/${supertmp}.img
 		   echo -e "${G}super build done! Output : $DIROUT/$imgname.sparse.img ${NC}"
 		else
 		   echo -e "${R}Build Failed! ${NC}"
@@ -2727,8 +2734,8 @@ super_r() {
 	   "sparsechunk" )
 	    echo " "
 	    echo "Converting raw super to sparsechunk..."
-	    if python3 $PYSCRIPTS/img2simg.py $TMPDIR/${supertmp}.img -S $CHUNKSIZE -o $DIROUT/$CHUNKOUTPATTERN; then
-	       rm -rf $TMPDIR/${supertmp}.img
+	    if python3 "$PYSCRIPTS"/img2simg.py "$TMPDIR"/${supertmp}.img -S $CHUNKSIZE -o "$DIROUT"/$CHUNKOUTPATTERN; then
+	       rm -rf "$TMPDIR"/${supertmp}.img
 	       echo -e "${G}super build done! Output : $DIROUT/$CHUNKOUTPATTERN.* ${NC}"
 	    else
 	       echo -e "${R}Build Failed! ${NC}"
@@ -2738,14 +2745,14 @@ super_r() {
 	   "dat" )
 		echo " "
 		echo "Converting raw super to sparse..."
-		python3 $PYSCRIPTS/img2simg.py $TMPDIR/${supertmp}.img -o $DIRIN/$imgname.sparse.img > /dev/null 2>&1
-		rm -rf $TMPDIR/${supertmp}.img
+		python3 "$PYSCRIPTS"/img2simg.py "$TMPDIR"/${supertmp}.img -o "$DIRIN"/$imgname.sparse.img > /dev/null 2>&1
+		rm -rf "$TMPDIR"/${supertmp}.img
 		
 		echo " "
 		echo "Converting super (sparse) to $imgname.new.dat..."
-		python3 $PYSCRIPTS/img2sdat.py $DIRIN/$imgname.sparse.img -o $DIROUT/ -v 4 -p $imgname > /dev/null 2>&1
-		rm -rf $DIRIN/$imgname.sparse.img
-		if [[ -f $DIROUT/$imgname.new.dat ]] && [[ $(ls -l $DIROUT/$imgname.new.dat | awk '{print $5}') != "0" ]]; then
+		python3 "$PYSCRIPTS"/img2sdat.py "$DIRIN"/$imgname.sparse.img -o "$DIROUT"/ -v 4 -p $imgname > /dev/null 2>&1
+		rm -rf "$DIRIN"/$imgname.sparse.img
+		if [[ -f "$DIROUT"/$imgname.new.dat ]] && [[ $(ls -l "$DIROUT"/$imgname.new.dat | awk '{print $5}') != "0" ]]; then
 		   echo -e "${G}super build done! Output : $DIROUT/$imgname.new.dat ${NC}"
 		else
 		   echo -e "${R}Build Failed! ${NC}"
@@ -2755,20 +2762,20 @@ super_r() {
 	   "br" )
 		echo " "
 		echo "Converting raw super to sparse..."
-		python3 $PYSCRIPTS/img2simg.py $TMPDIR/${supertmp}.img -o $DIRIN/$imgname.sparse.img > /dev/null 2>&1
-		rm -rf $TMPDIR/${supertmp}.img
+		python3 "$PYSCRIPTS"/img2simg.py "$TMPDIR"/${supertmp}.img -o "$DIRIN"/$imgname.sparse.img > /dev/null 2>&1
+		rm -rf "$TMPDIR"/${supertmp}.img
 		
 		echo " "
 		echo "Converting super (sparse) to $imgname.new.dat..."
-		python3 $PYSCRIPTS/img2sdat.py $DIRIN/$imgname.sparse.img -o $DIROUT/ -v 4 -p $imgname > /dev/null 2>&1
-		rm -rf $DIRIN/$imgname.sparse.img 
+		python3 "$PYSCRIPTS"/img2sdat.py "$DIRIN"/$imgname.sparse.img -o "$DIROUT"/ -v 4 -p $imgname > /dev/null 2>&1
+		rm -rf "$DIRIN"/$imgname.sparse.img 
 		
 		echo " "
 		echo "Compressing to $imgname.new.dat.br..."
-		brotli -q $COMPLVL $DIROUT/$imgname.new.dat
+		brotli -q $COMPLVL "$DIROUT"/$imgname.new.dat
 		echo " "
-		if [[ -f $DIROUT/$imgname.new.dat.br ]] && [[ $(ls -l $DIROUT/$imgname.new.dat.br | awk '{print $5}') != "0" ]]; then
-		   rm -rf $DIROUT/$imgname.new.dat
+		if [[ -f "$DIROUT"/$imgname.new.dat.br ]] && [[ $(ls -l "$DIROUT"/$imgname.new.dat.br | awk '{print $5}') != "0" ]]; then
+		   rm -rf "$DIROUT"/$imgname.new.dat
 		   echo -e "${G}super build done! Output : $DIROUT/$imgname.new.dat.br ${NC}"
 		else
 		   echo -e "${R}Build Failed! ${NC}"
@@ -2778,8 +2785,8 @@ super_r() {
 	   "zstd" )
 		echo " "
 		echo "Compressing raw super to ${imgname}$ZSTDSUFFIX (zstd)"
-		if zstd -${ZSTDLVL} -T${usable_threads} $TMPDIR/${supertmp}.img -o $DIROUT/${imgname}$ZSTDSUFFIX; then
-		   rm -rf $TMPDIR/${supertmp}.img
+		if zstd -${ZSTDLVL} -T${usable_threads} "$TMPDIR"/${supertmp}.img -o "$DIROUT"/${imgname}$ZSTDSUFFIX; then
+		   rm -rf "$TMPDIR"/${supertmp}.img
 		   echo " "
 		   echo -e "${G}super build done! Output : $DIROUT/${imgname}$ZSTDSUFFIX ${NC}"
 		else
@@ -2791,9 +2798,10 @@ super_r() {
 }
 
 androidbooteditor() {
-	booteditor_banner
+	banner
+	echo -e "${LC} cfig Android Boot Image Editor${NC}"
 	echo " "
-	echo "1. Repack Image"
+	echo "1. Repack Image(s)"
 	echo "2. Unpack Image"
 	echo "x. Back to main menu"
 	    
@@ -2806,12 +2814,33 @@ androidbooteditor() {
 	esac
 }
 
-threads_allocation_popup() {
+setup_user_int_mode() {
+	echo "What type of interface would you like to use this tool with?"
+	echo " # menu-based CLI/Classic - Select options using numbers (keyboard-heavy basically)"
+	echo " # TUI/Terminal User Interface - Clickable UI, just like a regular window but in terminal"
+	echo " "
+	echo "1. menu-based CLI/Classic"
+	echo "2. TUI/Terminal User Interface"
+	while true; do
+		read -p "" choose
+		case $choose in
+			1 ) local uityp=cli; break;;
+			2 ) local uityp=tui; break;;
+			* ) echo "please choose one!";;
+		esac
+	done
+
+	echo "Selected: ${uityp}"
+	echo "" >> "$ROMTOOLSCONF"
+	echo "# User Interface Type" >> "$ROMTOOLSCONF"
+	echo "ui_type=${uityp}" >> "$ROMTOOLSCONF"
+}
+
+setup_threads_allocation() {
 	local all_threads=$(nproc --all)
 	local half_threads=$(($(nproc --all) / 2 ))
 	local allocated_threads=""
 
-	banner
 	echo ""
 	echo "How many threads do you want to allocate for this tool?"
 	echo ""
@@ -2825,54 +2854,89 @@ threads_allocation_popup() {
 	echo "1. All (${all_threads})"
 	echo "2. Half (${half_threads})"
 	echo "3. input manually "
-			
-	read -p "" choose
-	case $choose in
-		1 ) local allocated_threads=$all_threads;;
-		2 ) local allocated_threads=$half_threads;;
-		3 ) 
-			clear
-			echo "input how many threads you wanna allocate:"
-			read
-			local allocated_threads=$REPLY;;
-		* ) threads_allocation_popup;;
-	esac
-		
-	sed -i "s/allocated_threads=none/allocated_threads=${allocated_threads}/g" $ROMTOOLSCONF
+	
+	while true; do
+		read -p "" choose
+		case $choose in
+			1 ) local allocated_threads=$all_threads; break;;
+			2 ) local allocated_threads=$half_threads; break;;
+			3 ) 
+				echo ""
+				echo "input how many threads you wanna allocate:"
+				read
+				local allocated_threads=$REPLY; break;;
+			* ) echo "please choose one!";;
+		esac
+	done
+
+	sed -i "s/^allocated_threads=.*/allocated_threads=${allocated_threads}/" "$ROMTOOLSCONF"
 }
 
-set_usable_threads() {
-	if [[ $(getvalue allocated_threads $ROMTOOLSCONF) != "none" ]]; then
-		export usable_threads=$(getvalue allocated_threads $ROMTOOLSCONF)
+setup_link_start() {
+	local romtools_bin="/bin/romtools"
+	local startscript="$DIRTOOLS/start"
+	if [[ -L "$romtools_bin" ]]; then
+    	if [[ ! -e "$romtools_bin" || ! -f "$romtools_bin" ]]; then
+			rootc rm -rf "$romtools_bin"
+			rootc ln -s "$startscript" "$romtools_bin"
+		fi
 	else
-		threads_allocation_popup
-		export usable_threads=$(getvalue allocated_threads $ROMTOOLSCONF)
+		rootc rm -rf "$romtools_bin"
+		rootc ln -s "$startscript" "$romtools_bin"
 	fi
 }
 
-set_bin_files_autogencontext() {
-	export vendor_odm_bin_fcontexts=$(getvalue vendor_odm_bin_contexts_def $ROMTOOLSCONF)
-	export other_bin_fcontexts=$(getvalue other_bin_contexts_def $ROMTOOLSCONF)
+set_var_from_conf() {
+	export UITYPE=$(getvalue ui_type "$ROMTOOLSCONF")
+	export usable_threads=$(getvalue allocated_threads "$ROMTOOLSCONF")
+	export vendor_odm_bin_fcontexts=$(getvalue vendor_odm_bin_contexts_def "$ROMTOOLSCONF")
+	export other_bin_fcontexts=$(getvalue other_bin_contexts_def "$ROMTOOLSCONF")
 }
 
-install_proprietary() {
+initial_setup_if_needed() {
+	if [[ ! -f "$DIRSCRIPTS"/.init ]]; then
+		banner true
+		echo -e "${LC}          INSTALLATION          ${NC}"
+		echo ""
+		if [[ $(getvalue ui_type "$ROMTOOLSCONF") == "" ]]; then
+			setup_user_int_mode
+		fi
+		if [[ $(getvalue allocated_threads "$ROMTOOLSCONF") == "none" ]]; then
+			setup_threads_allocation
+		fi
+		setup_link_start
+		touch "$DIRSCRIPTS"/.init
+		echo -e "${G}Initial setup done! you can start the tool again to use it..."
+		exit 0
+	fi
+}
+
+install_dependencies() {
 	install_dtc() {
-		wget -O $DIRTOOLS/dtc.tar.gz https://android.googlesource.com/platform/prebuilts/misc/+archive/refs/heads/android11-release/linux-x86/dtc.tar.gz
-		tar -xf $DIRTOOLS/dtc.tar.gz
-		rm -rf $DIRTOOLS/PREBUILT
-		chmod 777 $DIRTOOLS/dtc
+		wget -O "$DIRTOOLS"/dtc.tar.gz https://android.googlesource.com/platform/prebuilts/misc/+archive/refs/heads/android11-release/linux-x86/dtc.tar.gz
+		tar -xf "$DIRTOOLS"/dtc.tar.gz
+		rm -rf "$DIRTOOLS"/PREBUILT
+		chmod 777 "$DIRTOOLS"/dtc
 		if [[ -f /usr/bin/dtc ]]; then
 		   rootc rm -rf /usr/bin/dtc
 		fi
-		rootc mv $DIRTOOLS/dtc /usr/bin/dtc
-		rm -rf $DIRTOOLS/dtc.tar.gz
+		rootc mv "$DIRTOOLS"/dtc /usr/bin/dtc
+		rm -rf "$DIRTOOLS"/dtc.tar.gz
 	}
 	install_lptools() {
-		git clone https://github.com/Danda420/RomTools -b lptools-bins $DIRSCRIPTS/lptools-bins
-		rm -rf $DIRSCRIPTS/lptools-bins/.git
-		chmod 755 $DIRSCRIPTS/lptools-bins/*
-		rootc mv $DIRSCRIPTS/lptools-bins/* /usr/bin/
-		rm -rf $DIRSCRIPTS/lptools-bins
+		git clone --depth=1 https://github.com/Danda420/RomTools -b lptools-bins "$DIRSCRIPTS"/lptools-bins
+		rm -rf "$DIRSCRIPTS"/lptools-bins/.git
+		chmod 755 "$DIRSCRIPTS"/lptools-bins/*
+		rootc mv "$DIRSCRIPTS"/lptools-bins/* /usr/bin/
+		rm -rf "$DIRSCRIPTS"/lptools-bins
+	}
+	install_latest_openjdk() {
+		local java_package
+		java_package=$(apt-cache pkgnames 2>/dev/null | grep -E '^openjdk-[0-9]+-jdk$' | sort -V | tail -n1)
+		if [[ $java_package == "" ]]; then
+			java_package="default-jdk"
+		fi
+		rootc apt install -y "${java_package}"
 	}
 	banner
 	if command -v dnf >/dev/null 2>&1; then
@@ -2885,6 +2949,8 @@ install_proprietary() {
 		local PKGMAN=pacman
 	elif command -v zypper >/dev/null 2>&1; then
 		local PKGMAN=zypper
+	elif command -v xbps-install >/dev/null 2>&1; then
+		local PKGMAN=xbps
 	else
 		local PKGMAN="Error! Unknown Package Manager!"
 	fi
@@ -2897,7 +2963,7 @@ install_proprietary() {
 	fi
 
 	echo ""
-	echo "Install proprietary packages? (Y/N)"
+	echo "Install or Update dependencies? (Y/N)"
 	read -p "" yn
 	if [[ "$yn" =~ ^[Yy] ]]; then
 		case $PKGMAN in
@@ -2914,21 +2980,16 @@ install_proprietary() {
 				install_dtc
 				restart_tool;;
 			"yum" )
-				for package in android-tools erofs-utils gawk brotli cpio zstd python3-venv python3-devel @development-tools java-17-openjdk; do
+				for package in android-tools erofs-utils gawk brotli cpio zstd python3-venv python3-devel @development-tools java-latest-openjdk; do
 					rootc yum install -y "${package}"
 				done
 				install_dtc
 				restart_tool;;
 			"apt" )
-				for package in android-sdk-libsparse-utils erofs-utils gawk brotli cpio zstd python3-venv python3-dev build-essential openjdk-17-jre-headless; do
-					if ! rootc apt install -y "${package}" > /dev/null 2>&1; then
-						case ${package} in
-							openjdk-17-jre-headless)
-								rootc apt install -y openjdk-21-jre-headless > /dev/null 2>&1
-							;;
-						esac
-					fi
+				for package in android-sdk-libsparse-utils erofs-utils gawk brotli cpio zstd python3-venv python3-dev build-essential; do
+					rootc apt install -y "${package}"
 				done
+				install_latest_openjdk
 				install_dtc
 				install_lptools
 				restart_tool;;
@@ -2939,6 +3000,12 @@ install_proprietary() {
 				install_dtc
 				install_lptools
 				restart_tool;;
+			"xbps" )
+				for package in android-tools erofs-utils gawk brotli cpio zstd python3 python3-pip python3-virtualenv python3-wheel python3-setuptools python3-devel base-devel openjdk25; do
+					rootc xbps-install -Sy "${package}"
+				done
+				install_dtc
+				restart_tool;;
 		esac
 	elif [[ "$yn" =~ ^[Nn] ]]; then
 			start_tools
@@ -2948,8 +3015,8 @@ install_proprietary() {
 merge_main() {
 	banner
 	echo " "
-	echo "1. Merge OPLUS my_* partition to system"
-	echo "2. Merge product and system_ext to system"
+	echo "1. Merge OPLUS my_* partition fs config & contexts to system ones"
+	echo "2. Merge product and system_ext fs config & contexts to system ones"
 	echo "x. Back to main menu"
 	    
 	read -p "" choose
@@ -2964,9 +3031,9 @@ merge_main() {
 mount_main() {
 	banner
 	echo " "
-	echo "put your images in $PRJDIR"
+	echo "put your image(s) in $PRJDIR"
 	echo " "
-	echo "1. Mount raw image and resize"
+	echo "1. Mount raw image(s) and resize"
 	echo "2. Mount without resizing (readonly if ext4 with avb/erofs)"
 	echo "x. Back to main menu"
 	    
@@ -3024,12 +3091,12 @@ umount_main() {
 mount_umount_main() {
 	banner
 	if grep -qEi "(Microsoft|WSL)" /proc/version; then
-		echo "WSL doesn't support image mounting!"
-		restart_tool
+		echo "WSL doesn't support image mounting fully to the point it will show in windows file manager!"
+		echo "so, navigate around the mounted partition(s) using cli."
 	fi
 	echo " "
-	echo "1. Mount images"
-	echo "2. Umount Images"
+	echo "1. Mount Image(s)"
+	echo "2. Umount Image(s)"
 	echo "x. Back to main menu"
 	    
 	read -p "" choose
@@ -3108,8 +3175,8 @@ repack_ext4_erofs_f2fs() {
 unpack_repack_main() {
 	banner
 	echo " "
-	echo "1. Repack EXT4/F2FS/EROFS image"
-	echo "2. Unpack EXT4/F2FS/EROFS image"
+	echo "1. Repack EXT4/F2FS/EROFS Image(s)"
+	echo "2. Unpack EXT4/F2FS/EROFS Image(s)"
 	echo "x. Back to main menu"
 	
 	read -p "" choose
@@ -3195,33 +3262,34 @@ payload_main() {
 
 uninstall_tool() {
 	echo "Uninstalling..."
-	rootc rm -rf $DIRTOOLS /bin/romtools
+	rootc rm -rf "$DIRTOOLS" /bin/romtools
 	echo -e "${G}Done!${NC}"
 	exit 0
 }
 
 prj_setenv() {
-	export PRJDIR=$1
-	export superdir=$PRJDIR/super
-	export ext4dir=$PRJDIR/EXT4
-	export erofsdir=$PRJDIR/erofs
-	export f2fsdir=$PRJDIR/F2FS
-	export u_bootdir=$PRJDIR/boot
+	export PRJDIR="$1"
+	export superdir="$PRJDIR/super"
+	export ext4dir="$PRJDIR/EXT4"
+	export erofsdir="$PRJDIR/erofs"
+	export f2fsdir="$PRJDIR/F2FS"
+	export u_bootdir="$PRJDIR/boot"
 }
 
 prj_open() {
 	prjname=$1
-	sed -i "s/^last_prj=.*/last_prj=${prjname}/" $ROMTOOLSCONF
-	prj_setenv $WORKDIR/$prjname
+	sed -i "s/^last_prj=.*/last_prj=${prjname}/" "$ROMTOOLSCONF"
+	prj_setenv "$WORKDIR"/$prjname
 	start_tools
 }
 
 prj_create() {
+	banner true
 	echo ""
 	while true; do
         read -p "Input project name: " prjname
         if [[ "$prjname" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-			if [[ ! -d $WORKDIR/$prjname ]]; then
+			if [[ ! -d "$WORKDIR"/$prjname ]]; then
 				break
 			else
 				echo -e "${R}Project named $prjname already exists!${NC}"
@@ -3231,28 +3299,29 @@ prj_create() {
             echo -e "No spaces or special characters are allowed.${NC}"
         fi
     done
-	mkdir -p $WORKDIR/$prjname
+	mkdir -p "$WORKDIR"/$prjname
 	prj_open $prjname
 }
 
 prj_delete() {
-	banner
+	banner true
 	echo ""
-	if ls -l $WORKDIR | grep '^d' > /dev/null 2>&1 ; then
+	if ls -l "$WORKDIR" | grep '^d' > /dev/null 2>&1 ; then
 	   echo "Select project that you want to delete:"
-	   find $WORKDIR -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}'
+	   tui_anchor
+	   find "$WORKDIR" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}'
 	fi
 	echo "a. Delete all projects"
 	echo "x. Go back"
 	read
 	local CHOOSE=$REPLY
 	if [[ $CHOOSE == "a" ]]; then
-	   banner
+	   clear
 	   echo ""
 	   echo "Deleting all projects..."
-	   rm -rf $WORKDIR/*
-	   sed -i "s/^last_prj=.*/last_prj=none/" $ROMTOOLSCONF
-	   PRJDIR=none
+	   rm -rf "$WORKDIR"/*
+	   sed -i "s/^last_prj=.*/last_prj=none/" "$ROMTOOLSCONF"
+	   PRJDIR="none"
 	   echo -e "${G}Done!${NC}"
 	   restart_tool
 	elif [[ $CHOOSE == "x" ]]; then
@@ -3260,11 +3329,11 @@ prj_delete() {
 	elif [[ $CHOOSE == "" ]]; then
 	   prj_delete
 	else
-	   PRJNAME=$(find $WORKDIR -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
-	   rm -rf $WORKDIR/$PRJNAME
-	   sed -i "s/last_prj=${PRJNAME}/last_prj=none/g" $ROMTOOLSCONF
-	   if [[ $PRJDIR == $PRJNAME ]]; then
-		  PRJDIR=none
+	   PRJNAME=$(find "$WORKDIR" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
+	   rm -rf "$WORKDIR"/$PRJNAME
+	   sed -i "s/last_prj=${PRJNAME}/last_prj=none/g" "$ROMTOOLSCONF"
+	   if [[ "$PRJDIR" == $PRJNAME ]]; then
+		  PRJDIR="none"
 	   fi
 	   prj_selector
 	   if [[ $PRJNAME == "" ]]; then
@@ -3274,11 +3343,12 @@ prj_delete() {
 }
 
 prj_selector() {
-	banner
+	banner true
 	echo ""
-	if ls -l $WORKDIR | grep '^d' > /dev/null 2>&1 ; then
+	if ls -l "$WORKDIR" | grep '^d' > /dev/null 2>&1 ; then
 	   echo "Select project:"
-	   find $WORKDIR -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}'
+	   tui_anchor
+	   find "$WORKDIR" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}'
 	else
 	   echo -e "${R}No existing project(s) found! Create a project first!${NC}"
 	   prj_create
@@ -3291,10 +3361,9 @@ prj_selector() {
 	read
 	local CHOOSE=$REPLY
 	if [[ $CHOOSE == "c" ]]; then
-	   banner
 	   prj_create
 	elif [[ $CHOOSE == "o" ]]; then
-	   prj_open $(getvalue last_prj $ROMTOOLSCONF)
+	   prj_open $(getvalue last_prj "$ROMTOOLSCONF")
 	elif [[ $CHOOSE == "d" ]]; then
 	   prj_delete
 	elif [[ $CHOOSE == "x" ]]; then
@@ -3303,7 +3372,7 @@ prj_selector() {
 	elif [[ $CHOOSE == "" ]]; then
 	   prj_selector
 	else
-	   PRJNAME=$(find $WORKDIR -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
+	   PRJNAME=$(find "$WORKDIR" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | awk '{print NR ".", $0}' | grep -E "\b${CHOOSE}.(\s|$)" | awk '{print $2}')
 	   if [[ $PRJNAME == "" ]]; then
 	      prj_selector
 	   fi
@@ -3311,19 +3380,18 @@ prj_selector() {
 	fi
 }
 
-start_tools() {
-	setup
+tool_cli() {
 	banner
-	echo -e "${LC}Project: $(getvalue last_prj $ROMTOOLSCONF)${NC}"
+	echo -e "${LC}Project: $(getvalue last_prj "$ROMTOOLSCONF")${NC}"
 	echo " "
 	echo "0. Android Boot Image Editor"
 	echo "1. Super partition tools"
 	echo "2. Incremental dynamic partition tools"
-	echo "3. Convert or compress images"
-	echo "4. Unpack or repack images"
-	echo "5. Convert image types (ext4/f2fs/erofs)"
+	echo "3. Convert or compress Image"
+	echo "4. Unpack or repack Image(s)"
+	echo "5. Convert Image fstype (ext4/f2fs/erofs)"
 	echo "6. Rebuild EXT4 Images (removes avb)"
-	echo "7. Mount or Umount raw imgs"
+	echo "7. Mount or Umount raw Image(s)"
 	echo "8. Sparsechunk tools"
 	echo "9. payload.bin tools"
 	echo "10. Custom Scripts"
@@ -3331,7 +3399,7 @@ start_tools() {
 	echo "12. Zstd Tools"
 	echo "p. Switch project"
 	echo "c. Clean up folders"
-	echo "i. Install proprietary packages"
+	echo "i. Install or Update dependencies"
 	echo "x. Exit tool"
 	    
 	read -p "" choose
@@ -3351,8 +3419,32 @@ start_tools() {
 		12 ) zstd_main; restart_tool;;
 		p ) prj_selector;;
 		c ) clean; restart_tool;;
-		i ) install_proprietary; restart_tool;;
+		i ) install_dependencies; restart_tool;;
 		x ) clear; exit 0;;
-		* ) start_tools;;
+		* ) tool_cli;;
 	esac
+}
+
+tool_tui() {
+	"$DIRSCRIPTS"/bin/romtools-tui
+}
+
+start_tools() {
+	clear
+	local tool_prev_starting=${tool_starting:-0}
+	if [[ $tool_prev_starting == 1 ]]; then
+		return 0
+	fi
+
+	tool_starting=1
+	setup
+	tool_starting=$tool_prev_starting
+
+	if [[ $UITYPE == "cli" ]]; then
+		tool_cli
+	elif [[ $UITYPE == "tui" ]]; then
+		tool_tui
+	else
+		echo -e "UI Type none???"
+	fi
 }
