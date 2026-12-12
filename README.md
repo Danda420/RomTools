@@ -1,4 +1,17 @@
-# CLI ROM Tools for Linux
+# ROM Tools for Linux
+A project-based tool for unpacking, modifying, and repacking Android ROM images with various fstypes and compression algorithm on Linux. Usable through an interactive TUI or a simple menu-based CLI.
+
+### Contents
+- [Setup](#setup)
+- [UI Types](#ui-types)
+- [Workspace & Usage](#workspace--usage)
+- [Features](#features)
+- [Command-line options](#command-line-options)
+- [Uninstallation](#uninstallation)
+- [System compatibility](#system-compatibility)
+- [Credits](#credits)
+
+***
 ### Setup ###
 1. Clone this repository or download code zip then extract (where you cloned or extracted this tool will detemine the tool directory after you're done setting up)
 2. Open terminal on RomTools folder
@@ -8,9 +21,24 @@ bash start
 # or
 ./start
 ````
-4. Choose "Install proprietary packages" option (it will auto detect your linux distribution base)
+4. Do the initial setup (UI type selection and threads allocation).
+5. Choose "Install or Update dependencies" option (it will auto detect your linux distribution base)
 
 After setting up, you can just type `romtools` in terminal to start it.
+
+***
+### UI Types ###
+- **CLI** - Simpler UI Look, full keyboard input.
+<img width="1081" height="658" alt="CLI" src="https://github.com/user-attachments/assets/974cff9c-84fa-4653-b6b8-7d8f7e4af62c" />
+
+- **TUI** - More "modern" look, the menu(s) and options are clickable, doesn't rely on keyboard input alone.
+<img width="1081" height="658" alt="TUI" src="https://github.com/user-attachments/assets/06cd93bc-78dd-4b39-89f4-fd5b9d035ca7" />
+
+You can change it with these commands:
+```shell
+romtools -s tui
+romtools -s cli
+```
 
 ***
 ### Workspace & Usage ###
@@ -45,17 +73,31 @@ After setting up, you can just type `romtools` in terminal to start it.
 | Payload                                 |
 
 ***
+### Command-line options 
+| Option | Meaning |
+|---|---|
+| `-s cli\|tui` | Set the default UI type |
+| `-p auto\|<project>` | Select the active project for `-e` |
+| `-e <function> [args]` | Run an inbuilt function directly |
+| `-u` | Uninstall tool (refer to [Uninstallation](#uninstallation))|
+| `-h` | Help |
+
+Example of using the `-e` flag:
+```shell
+# select latest opened project and unpack odm.img inside input dir to prjdir/erofs
+romtools -p auto -e unpack_erofs odm
+# for other func usages, see tool/custom_scripts/README.md
+```
+***
 ### Uninstallation ###
 To completely remove the tool from your system, run the start script with the uninstall flag:
 ```shell
-romtools --uninstall
-# or
 romtools -u
 ```
 
 ***
 ### System compatibility ###
-- Linux x86_64 (distributions based on Arch, Debian, RedHat, and OpenSUSE are supported)
+- Linux x86_64 (distributions based on Arch, Debian, RedHat, Void Linux and OpenSUSE are supported)
 - Windows WSL (features like image mounting and unmounting are unavailable)
 
 ***
