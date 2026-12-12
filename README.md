@@ -98,7 +98,7 @@ romtools -u
 ***
 ### System compatibility ###
 - Linux x86_64 (distributions based on Arch, Debian, RedHat, Void Linux and OpenSUSE are supported)
-- Windows WSL (features like image mounting and unmounting are unavailable)
+- Windows WSL (features like image mounting wont be visible to windows file manager, so you'll have to navigate using terminal for this one)
 
 ***
 ### Credits ###
